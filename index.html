@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Duel sakata</title>
+  <!-- PeerJS (WebRTC) CDN - Tanpa Firebase, Tanpa API Key -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Google Fonts: Space Grotesk & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-sumi: #0b0d17;
+      --bg-card: #14182b;
+      --bg-card-2: #1b2038;
+      --p1: #e63946;
+      --p2: #2ec4b6;
+      --gold: #f4c95d;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(230, 57, 70, 0.14), transparent 38%),
+        radial-gradient(circle at 82% 14%, rgba(46, 196, 182, 0.14), transparent 38%),
+        radial-gradient(circle at 50% 85%, rgba(244, 201, 93, 0.08), transparent 44%),
+        var(--bg-sumi);
+      color: #f1f5f9;
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .font-jp {
+      font-family: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    }
+
+    /* Subtle dojo grid pattern */
+    .dojo-grid::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(244, 201, 93, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(244, 201, 93, 0.03) 1px, transparent 1px);
+      background-size: 44px 44px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .neo-card {
+      background: rgba(20, 24, 43, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    /* Paper plaque for Japanese word */
+    .word-plaque {
+      background: linear-gradient(180deg, #fffdf8 0%, #f5eddb 100%);
+      color: #0f172a;
+      border: 3px solid var(--gold);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(230, 57, 70, 0.22);
+    }
+
+    /* Floating sakura petals */
+    #sakura-layer {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .petal {
+      position: absolute;
+      top: -24px;
+      border-radius: 80% 0 80% 20%;
+      opacity: 0.34;
+      animation: fall linear infinite;
+    }
+    @keyframes fall {
+      0% { transform: translate3d(0, -6vh, 0) rotate(0deg); opacity: 0; }
+      14% { opacity: 0.38; }
+      86% { opacity: 0.28; }
+      100% { transform: translate3d(90px, 108vh, 0) rotate(500deg); opacity: 0; }
+    }
+
+    /* Trailing HP Bar */
+    .hp-fill { transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+    .hp-trail { transition: width 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.14s; }
+
+    /* Samurai Animations */
+    .fighter-wrap {
+      transform-origin: bottom center;
+      transition: transform 0.25s ease, filter 0.2s ease, opacity 0.3s ease;
+    }
+    .fighter-idle {
+      animation: breathe 2.4s ease-in-out infinite;
+    }
+    @keyframes breathe {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      50% { transform: translateY(-4px) scaleY(1.025); }
+    }
+    .p1-lunge { animation: lungeR 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes lungeR {
+      0% { transform: translateX(0) scale(1); }
+      38% { transform: translateX(46%) scale(1.12) rotate(7deg); }
+      72% { transform: translateX(28%) scale(1.05) rotate(2deg); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    .p2-lunge { animation: lungeL 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes lungeL {
+      0% { transform: translateX(0) scale(1); }
+      38% { transform: translateX(-46%) scale(1.12) rotate(-7deg); }
+      72% { transform: translateX(-28%) scale(1.05) rotate(-2deg); }
+      100% { transform: translateX(0) scale(1); }
+    }
+    .hurt-l { animation: hurtL 0.48s ease forwards; }
+    @keyframes hurtL {
+      0%, 100% { transform: translateX(0); filter: brightness(1); }
+      22% { transform: translateX(-14px) rotate(-7deg); filter: brightness(2.4) drop-shadow(0 0 18px #e63946); }
+      55% { transform: translateX(8px) rotate(4deg); filter: brightness(1.5); }
+    }
+    .hurt-r { animation: hurtR 0.48s ease forwards; }
+    @keyframes hurtR {
+      0%, 100% { transform: translateX(0); filter: brightness(1); }
+      22% { transform: translateX(14px) rotate(7deg); filter: brightness(2.4) drop-shadow(0 0 18px #e63946); }
+      55% { transform: translateX(-8px) rotate(-4deg); filter: brightness(1.5); }
+    }
+    .ko-l { transform: translateY(14px) rotate(-78deg) scale(0.88); opacity: 0.45; filter: grayscale(0.85); animation: none !important; }
+    .ko-r { transform: translateY(14px) rotate(78deg) scale(0.88); opacity: 0.45; filter: grayscale(0.85); animation: none !important; }
+    .win-pose { animation: winHop 0.65s ease-in-out infinite alternate; }
+    @keyframes winHop {
+      from { transform: translateY(0) scale(1.02); }
+      to { transform: translateY(-9px) scale(1.07); }
+    }
+
+    /* Katana Slash Wave */
+    .slash-fx {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 240px;
+      height: 12px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+    }
+    .slash-r {
+      background: linear-gradient(90deg, transparent, #fca5a5, #e63946, #f4c95d);
+      box-shadow: 0 0 22px #e63946, 0 0 36px #f4c95d;
+      animation: slashMoveR 0.42s ease-out forwards;
+    }
+    @keyframes slashMoveR {
+      0% { opacity: 0; transform: translate(-92%, -50%) rotate(-15deg) scaleX(0.2); }
+      35% { opacity: 1; transform: translate(-50%, -50%) rotate(-15deg) scaleX(1.25); }
+      100% { opacity: 0; transform: translate(-8%, -50%) rotate(-15deg) scaleX(0.35); }
+    }
+    .slash-l {
+      background: linear-gradient(90deg, #f4c95d, #2ec4b6, #99f6e4, transparent);
+      box-shadow: 0 0 22px #2ec4b6, 0 0 36px #f4c95d;
+      animation: slashMoveL 0.42s ease-out forwards;
+    }
+    @keyframes slashMoveL {
+      0% { opacity: 0; transform: translate(-8%, -50%) rotate(15deg) scaleX(0.2); }
+      35% { opacity: 1; transform: translate(-50%, -50%) rotate(15deg) scaleX(1.25); }
+      100% { opacity: 0; transform: translate(-92%, -50%) rotate(15deg) scaleX(0.35); }
+    }
+
+    /* Screen Shake */
+    .shake { animation: shake 0.34s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-3px, 0, 0); }
+      20%, 80% { transform: translate3d(5px, 2px, 0); }
+      30%, 50%, 70% { transform: translate3d(-6px, -2px, 0); }
+      40%, 60% { transform: translate3d(6px, 2px, 0); }
+    }
+
+    /* Floating damage */
+    .float-dmg {
+      position: absolute;
+      font-weight: 900;
+      font-size: 2rem;
+      color: var(--gold);
+      text-shadow: 0 3px 0 #991b1b, 0 0 18px rgba(230, 57, 70, 0.9);
+      pointer-events: none;
+      z-index: 30;
+      animation: floatUp 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.6); }
+      20% { opacity: 1; transform: translate(-50%, -18px) scale(1.22); }
+      72% { opacity: 1; transform: translate(-50%, -54px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -76px) scale(0.85); }
+    }
+
+    .q-pop { animation: qPop 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes qPop {
+      0% { opacity: 0; transform: scale(0.92) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .choice-btn { touch-action: manipulation; }
+    .choice-btn:active:not(:disabled) { transform: scale(0.97); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="dojo-grid min-h-screen flex flex-col">
+
+  <!-- Ambient Sakura -->
+  <div id="sakura-layer" aria-hidden="true"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast-wrap" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-full max-w-sm px-4 pointer-events-none"></div>
+
+  <!-- Main Container -->
+  <div id="app" class="relative z-10 flex-1 flex flex-col w-full max-w-5xl mx-auto px-3 sm:px-5 py-3 sm:py-4 gap-3">
+
+    <!-- ================= TOP BAR ================= -->
+    <header class="neo-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xl">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#e63946] to-[#f4c95d] flex items-center justify-center text-lg shadow shrink-0">⚔️</div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">Neo-Dojo: <span class="text-[#f4c95d]">Duel Kosakata Jepang</span></h1>
+          <p class="text-[10px] text-slate-400 font-medium hidden sm:block">Beta version</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="ping-pill" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-bold text-[#2ec4b6]">
+          <span class="w-2 h-2 rounded-full bg-[#2ec4b6]"></span>
+          <span id="ping-text">-- ms</span>
+        </div>
+        <button id="btn-mute" title="Suara" class="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer">
+          <span id="mute-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================= SCREEN: HOME / LOBBY ================= -->
+    <section id="screen-home" class="flex-1 flex flex-col gap-3.5">
+
+      <!-- Mode Switcher Tabs -->
+      <div class="neo-card rounded-2xl p-1.5 grid grid-cols-2 gap-1.5 shadow-xl">
+        <button id="tab-online" class="rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer bg-gradient-to-r from-[#e63946] to-[#f4c95d] text-slate-950 shadow">
+          🌐 PvP Online (Kode Unik)
+        </button>
+        <button id="tab-local" class="rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer text-slate-300 hover:bg-slate-800/80">
+          📱 PvP Lokal (1 Layar)
+        </button>
+      </div>
+
+      <!-- ===== PANEL: ONLINE PvP (PeerJS) ===== -->
+      <div id="panel-online" class="flex flex-col gap-3.5">
+        <!-- PeerJS CDN Error Banner (only if blocked/offline) -->
+        <div id="peerjs-missing-banner" class="hidden rounded-2xl bg-rose-950/90 border border-rose-500/60 p-3.5 text-xs font-bold text-rose-200">
+          ⚠️ Library PeerJS gagal dimuat dari CDN. Pastikan perangkatmu terhubung ke internet lalu muat ulang halaman.
+        </div>
+
+        <!-- Sub-mode selector: Buat Room / Gabung Room -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <!-- CARD: BUAT ROOM (HOST) -->
+          <div id="card-host" class="neo-card rounded-2xl p-4 sm:p-5 border border-[#e63946]/35 shadow-xl flex flex-col justify-between gap-4">
+            <div class="space-y-3.5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#e63946]"></span> Buat Room (Host)
+                </h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#e63946]/20 text-rose-200 border border-[#e63946]/40">P1 • Vermilion</span>
+              </div>
+
+              <div>
+                <label for="host-name" class="block text-[11px] font-bold uppercase tracking-wider text-[#f4c95d] mb-1">Nama Samurai</label>
+                <input id="host-name" type="text" maxlength="16" value="Samurai 1"
+                  class="w-full rounded-xl bg-slate-950/90 border border-slate-600 focus:border-[#f4c95d] px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#f4c95d]/30" />
+              </div>
+
+              <div>
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-[#f4c95d] mb-1.5">Mode Duel</span>
+                <div class="grid grid-cols-2 gap-2">
+                  <button data-host-mode="speed" class="host-mode-btn rounded-xl p-2.5 border-2 text-left transition cursor-pointer">
+                    <div class="text-xs font-bold text-white">⚡ Adu Cepat</div>
+                    <div class="text-[10px] text-slate-400">Real-time simultan</div>
+                  </button>
+                  <button data-host-mode="turn" class="host-mode-btn rounded-xl p-2.5 border-2 text-left transition cursor-pointer">
+                    <div class="text-xs font-bold text-white">🔄 Bergantian</div>
+                    <div class="text-[10px] text-slate-400">Turn-based per soal</div>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-[#f4c95d]">Pilih Level Kosakata</span>
+                  <span id="host-level-badge" class="text-[11px] font-bold text-[#f4c95d]">1–25</span>
+                </div>
+                <div id="host-level-grid" class="grid grid-cols-5 gap-1.5"></div>
+              </div>
+            </div>
+
+            <button id="btn-create-room" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e63946] to-[#f4a261] hover:brightness-110 active:scale-[0.98] font-bold text-sm sm:text-base text-white shadow-lg shadow-[#e63946]/25 transition cursor-pointer">
+              🏯 Buat Room
+            </button>
+          </div>
+
+          <!-- CARD: GABUNG ROOM (GUEST) -->
+          <div id="card-guest" class="neo-card rounded-2xl p-4 sm:p-5 border border-[#2ec4b6]/35 shadow-xl flex flex-col justify-between gap-4">
+            <div class="space-y-3.5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#2ec4b6]"></span> Gabung Room (Guest)
+                </h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2ec4b6]/20 text-teal-200 border border-[#2ec4b6]/40">P2 • Jade</span>
+              </div>
+
+              <div>
+                <label for="guest-name" class="block text-[11px] font-bold uppercase tracking-wider text-[#2ec4b6] mb-1">Nama Samurai</label>
+                <input id="guest-name" type="text" maxlength="16" value="Samurai 2"
+                  class="w-full rounded-xl bg-slate-950/90 border border-slate-600 focus:border-[#2ec4b6] px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-[#2ec4b6]/30" />
+              </div>
+
+              <div>
+                <label for="guest-code" class="block text-[11px] font-bold uppercase tracking-wider text-[#2ec4b6] mb-1">Kode Room 6 Karakter</label>
+                <input id="guest-code" type="text" maxlength="6" placeholder="ABCDEF" autocomplete="off"
+                  class="w-full rounded-xl bg-slate-950/95 border-2 border-[#2ec4b6]/50 focus:border-[#2ec4b6] px-4 py-3 text-center font-mono text-2xl sm:text-3xl font-bold tracking-[0.26em] text-[#f4c95d] uppercase focus:outline-none focus:ring-2 focus:ring-[#2ec4b6]/30" />
+              </div>
+
+              <div id="guest-status" class="hidden rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs font-medium text-teal-200"></div>
+              <div id="guest-error" class="hidden rounded-xl bg-rose-950/80 border border-rose-500/50 px-3 py-2 text-xs font-bold text-rose-200"></div>
+            </div>
+
+            <button id="btn-join-room" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#2ec4b6] to-cyan-500 hover:brightness-110 active:scale-[0.98] font-bold text-sm sm:text-base text-slate-950 shadow-lg shadow-[#2ec4b6]/25 transition cursor-pointer">
+              ⚔️ Gabung Room
+            </button>
+          </div>
+        </div>
+
+        <!-- Friendly PeerJS Footer Badge -->
+        <div class="text-center">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/35 text-[11px] font-medium text-emerald-300">
+            <span>🟢</span> Terhubung langsung via PeerJS (WebRTC)
+          </span>
+        </div>
+      </div>
+
+      <!-- ===== PANEL: LOCAL PvP (1 LAYAR) ===== -->
+      <div id="panel-local" class="hidden neo-card rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="rounded-xl p-3 bg-[#e63946]/10 border border-[#e63946]/35">
+            <label for="local-p1-name" class="block text-xs font-bold text-rose-300 mb-1">🔴 P1 (Kiri • A / S / D)</label>
+            <input id="local-p1-name" type="text" maxlength="16" value="Samurai 1"
+              class="w-full rounded-lg bg-slate-950 border border-[#e63946]/40 px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+          </div>
+          <div class="rounded-xl p-3 bg-[#2ec4b6]/10 border border-[#2ec4b6]/35">
+            <label for="local-p2-name" class="block text-xs font-bold text-teal-300 mb-1">🟢 P2 (Kanan • J / K / L atau ←/↓/→)</label>
+            <input id="local-p2-name" type="text" maxlength="16" value="Samurai 2"
+              class="w-full rounded-lg bg-slate-950 border border-[#2ec4b6]/40 px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div>
+            <span class="block text-[11px] font-bold uppercase tracking-wider text-[#f4c95d] mb-1.5">Mode Duel Lokal</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-local-mode="speed" class="local-mode-btn rounded-xl p-2.5 border-2 text-left cursor-pointer">
+                <div class="text-xs font-bold text-white">⚡ Adu Cepat</div>
+                <div class="text-[10px] text-slate-400">Simultan 1 layar</div>
+              </button>
+              <button data-local-mode="turn" class="local-mode-btn rounded-xl p-2.5 border-2 text-left cursor-pointer">
+                <div class="text-xs font-bold text-white">🔄 Bergantian</div>
+                <div class="text-[10px] text-slate-400">1/2/3 atau A/S/D</div>
+              </button>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#f4c95d]">Pilih Level Kosakata</span>
+              <span id="local-level-badge" class="text-[11px] font-bold text-[#f4c95d]">1–25</span>
+            </div>
+            <div id="local-level-grid" class="grid grid-cols-5 gap-1.5"></div>
+          </div>
+        </div>
+
+        <button id="btn-start-local" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e63946] via-[#f4c95d] to-[#2ec4b6] hover:brightness-110 font-bold text-sm sm:text-base text-slate-950 shadow-lg cursor-pointer">
+          ⚔️ Mulai Duel Lokal (1 Layar)
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= SCREEN: ROOM LOBBY (ONLINE HOST & GUEST) ================= -->
+    <section id="screen-room-lobby" class="hidden flex-1 flex items-center justify-center py-2">
+      <div class="neo-card rounded-3xl p-5 sm:p-7 w-full max-w-xl space-y-5 shadow-2xl border border-[#f4c95d]/35">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div id="lobby-live-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="lobby-live-text">Online • Menunggu lawan bergabung...</span>
+          </div>
+          <button id="btn-exit-lobby" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/30 border border-slate-600 text-xs font-bold text-slate-200 cursor-pointer">
+            Keluar Room
+          </button>
+        </div>
+
+        <!-- Room Code Display -->
+        <div class="text-center space-y-2.5">
+          <p class="text-[11px] font-bold uppercase tracking-widest text-[#f4c95d]">Kode Room Unik</p>
+          <div id="lobby-code-display" class="font-mono text-4xl sm:text-5xl font-bold tracking-[0.28em] text-[#f4c95d] bg-slate-950/95 border-2 border-[#f4c95d]/60 rounded-2xl py-3.5 px-4 shadow-inner">
+            ------
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="btn-copy-code" class="py-2.5 rounded-xl bg-[#f4c95d] hover:brightness-105 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer">
+              📋 Salin Kode
+            </button>
+            <button id="btn-copy-link" class="py-2.5 rounded-xl bg-[#2ec4b6] hover:brightness-105 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer">
+              🔗 Salin Link Undangan
+            </button>
+          </div>
+        </div>
+
+        <!-- Players List -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl p-3 bg-[#e63946]/10 border border-[#e63946]/40 text-center">
+            <div class="text-[10px] font-bold uppercase text-rose-300">Host (P1)</div>
+            <div id="lobby-p1-name" class="text-sm sm:text-base font-bold text-white truncate mt-0.5">-</div>
+            <div class="text-[10px] text-emerald-300 font-bold mt-1">● Siap</div>
+          </div>
+          <div class="rounded-2xl p-3 bg-[#2ec4b6]/10 border border-[#2ec4b6]/40 text-center">
+            <div class="text-[10px] font-bold uppercase text-teal-300">Guest (P2)</div>
+            <div id="lobby-p2-name" class="text-sm sm:text-base font-bold text-slate-400 truncate mt-0.5">Menunggu...</div>
+            <div id="lobby-p2-status" class="text-[10px] text-amber-300 font-bold mt-1">○ Kosong</div>
+          </div>
+        </div>
+
+        <!-- Match Settings (Host can edit live, Guest sees live sync) -->
+        <div class="rounded-2xl bg-slate-950/70 border border-slate-700/80 p-3.5 space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-[#f4c95d]">Pengaturan Duel</span>
+            <span id="lobby-settings-hint" class="text-[10px] text-slate-400">Host dapat mengubah sebelum mulai</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-lobby-mode="speed" class="lobby-mode-btn rounded-xl py-2 px-2.5 border text-xs font-bold cursor-pointer">⚡ Adu Cepat</button>
+            <button data-lobby-mode="turn" class="lobby-mode-btn rounded-xl py-2 px-2.5 border text-xs font-bold cursor-pointer">🔄 Bergantian</button>
+          </div>
+          <div id="lobby-level-grid" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+
+        <!-- Start Button (Host only) / Waiting message (Guest) -->
+        <button id="btn-host-start" disabled
+          class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#e63946] via-[#f4c95d] to-[#2ec4b6] font-bold text-sm sm:text-base text-slate-950 shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+          ⚔️ Mulai Duel!
+        </button>
+        <div id="guest-lobby-wait" class="hidden text-center text-xs font-bold text-teal-300 animate-pulse">
+          Terhubung! Menunggu Host memulai duel...
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= COUNTDOWN OVERLAY ================= -->
+    <div id="overlay-countdown" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center">
+      <div class="text-xs sm:text-sm font-bold uppercase tracking-widest text-[#f4c95d] mb-2">Bersiap untuk Duel!</div>
+      <div id="countdown-num" class="text-7xl sm:text-9xl font-bold text-white drop-shadow-[0_0_28px_rgba(244,201,93,0.85)]">3</div>
+      <div id="countdown-vs" class="mt-4 text-sm sm:text-lg font-bold text-slate-200"></div>
+    </div>
+
+    <!-- ================= SCREEN: ARENA ================= -->
+    <section id="screen-arena" class="hidden flex-1 flex flex-col gap-2.5 sm:gap-3">
+      <!-- Arena Top HUD -->
+      <div class="neo-card rounded-2xl p-3 sm:p-4 shadow-xl space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <span id="hud-round" class="px-2.5 py-1 rounded-lg bg-[#f4c95d]/20 border border-[#f4c95d]/50 text-[#f4c95d] text-xs font-bold">SOAL 1 / 10</span>
+            <span id="hud-level" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold">1–25</span>
+            <span id="hud-mode" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold">Adu Cepat</span>
+          </div>
+          <button id="btn-leave-arena" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 border border-slate-600 text-xs font-bold text-slate-100 cursor-pointer">
+            Keluar
+          </button>
+        </div>
+
+        <!-- HP Bars + Timer -->
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-4">
+          <!-- P1 (Left / Vermilion) -->
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold mb-1 gap-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span id="hud-p1-tag" class="text-[10px] px-1.5 py-0.5 rounded bg-[#e63946]/25 text-rose-200 border border-[#e63946]/40 shrink-0">P1</span>
+                <span id="hud-p1-name" class="text-white truncate">Samurai 1</span>
+              </div>
+              <span id="hud-p1-hp" class="text-rose-300 tabular-nums shrink-0">100</span>
+            </div>
+            <div class="relative h-4 rounded-full bg-slate-950 border border-[#e63946]/40 overflow-hidden shadow-inner">
+              <div id="hud-p1-trail" class="hp-trail absolute inset-y-0 left-0 bg-[#f4c95d] rounded-full" style="width:100%"></div>
+              <div id="hud-p1-bar" class="hp-fill absolute inset-y-0 left-0 bg-gradient-to-r from-red-800 via-[#e63946] to-orange-400 rounded-full" style="width:100%"></div>
+            </div>
+          </div>
+
+          <!-- Center Timer -->
+          <div id="hud-timer" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-950 border-2 border-[#f4c95d] flex items-center justify-center font-bold text-lg sm:text-xl text-[#f4c95d] shadow-lg tabular-nums">
+            10
+          </div>
+
+          <!-- P2 (Right / Jade) -->
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold mb-1 gap-1">
+              <span id="hud-p2-hp" class="text-teal-300 tabular-nums shrink-0">100</span>
+              <div class="flex items-center gap-1.5 min-w-0 justify-end">
+                <span id="hud-p2-name" class="text-white truncate">Samurai 2</span>
+                <span id="hud-p2-tag" class="text-[10px] px-1.5 py-0.5 rounded bg-[#2ec4b6]/25 text-teal-200 border border-[#2ec4b6]/40 shrink-0">P2</span>
+              </div>
+            </div>
+            <div class="relative h-4 rounded-full bg-slate-950 border border-[#2ec4b6]/40 overflow-hidden shadow-inner">
+              <div id="hud-p2-trail" class="hp-trail absolute inset-y-0 right-0 bg-[#f4c95d] rounded-full" style="width:100%"></div>
+              <div id="hud-p2-bar" class="hp-fill absolute inset-y-0 right-0 bg-gradient-to-l from-teal-800 via-[#2ec4b6] to-cyan-300 rounded-full" style="width:100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="h-1.5 w-full rounded-full bg-slate-950 overflow-hidden">
+          <div id="timer-progress" class="h-full bg-gradient-to-r from-[#e63946] via-[#f4c95d] to-[#2ec4b6] transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Battle Stage -->
+      <div id="battle-stage" class="relative neo-card rounded-2xl p-3 sm:p-5 overflow-hidden shadow-2xl flex flex-col justify-between gap-2 min-h-[205px] sm:min-h-[240px]">
+        <div id="slash-fx" class="slash-fx"></div>
+        <div id="fx-layer" class="absolute inset-0 pointer-events-none z-30"></div>
+
+        <div class="text-center relative z-10">
+          <span id="stage-status" class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-900/90 border border-slate-600 text-[#f4c95d]">
+            ⚡ ADU CEPAT: Jawab lebih dulu!
+          </span>
+        </div>
+
+        <!-- Samurai Fighters & Japanese Plaque -->
+        <div class="relative z-10 grid grid-cols-[74px_1fr_74px] sm:grid-cols-[128px_1fr_128px] items-center gap-2 sm:gap-4">
+          <!-- P1 Samurai SVG -->
+          <div class="flex flex-col items-center">
+            <div id="fighter-p1" class="fighter-wrap fighter-idle w-16 h-16 sm:w-28 sm:h-28">
+              <svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_14px_rgba(230,57,70,0.45)]">
+                <ellipse cx="70" cy="128" rx="34" ry="7" fill="rgba(0,0,0,0.45)"/>
+                <path d="M46 66 L22 114 L62 106 Z" fill="#9b2226"/>
+                <path d="M78 86 L128 38 L132 42 L84 91 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
+                <rect x="74" y="84" width="12" height="4" rx="1" transform="rotate(-45 80 86)" fill="#f4c95d"/>
+                <path d="M48 64 L92 64 L98 110 L42 110 Z" fill="#e63946" stroke="#7f1d1d" stroke-width="2.5"/>
+                <rect x="46" y="76" width="48" height="9" rx="2" fill="#1e293b"/>
+                <rect x="45" y="92" width="50" height="8" rx="2" fill="#f4c95d"/>
+                <rect x="52" y="108" width="14" height="19" rx="4" fill="#1e293b"/>
+                <rect x="74" y="108" width="14" height="19" rx="4" fill="#1e293b"/>
+                <circle cx="70" cy="48" r="20" fill="#1e293b"/>
+                <path d="M46 46 Q70 20 94 46 L98 56 L42 56 Z" fill="#c1121f" stroke="#7f1d1d" stroke-width="2"/>
+                <path d="M62 32 L46 14 L58 26 Z" fill="#f4c95d"/>
+                <path d="M78 32 L94 14 L82 26 Z" fill="#f4c95d"/>
+                <circle cx="70" cy="31" r="4" fill="#fef08a"/>
+                <rect x="55" y="45" width="32" height="10" rx="3" fill="#0f172a"/>
+                <circle cx="67" cy="50" r="2.6" fill="#fef08a"/>
+                <circle cx="79" cy="50" r="2.6" fill="#fef08a"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Paper Plaque -->
+          <div id="question-plaque" class="word-plaque rounded-2xl px-3 py-4 sm:py-5 text-center q-pop">
+            <div class="inline-flex items-center px-2 py-0.5 rounded bg-amber-600/15 text-amber-900 border border-amber-700/25 text-[10px] sm:text-xs font-bold mb-1">
+              <span id="q-no-badge">#244</span>
+            </div>
+            <div id="q-jp-word" class="font-jp font-black text-3xl sm:text-5xl text-slate-900 tracking-wide leading-tight">
+              しゅみ
+            </div>
+            <div id="q-feedback" class="mt-1.5 text-xs sm:text-sm font-bold text-rose-700 min-h-[18px]"></div>
+          </div>
+
+          <!-- P2 Samurai SVG -->
+          <div class="flex flex-col items-center">
+            <div id="fighter-p2" class="fighter-wrap fighter-idle w-16 h-16 sm:w-28 sm:h-28">
+              <svg viewBox="0 0 140 140" class="w-full h-full drop-shadow-[0_8px_14px_rgba(46,196,182,0.45)]" style="transform: scaleX(-1);">
+                <ellipse cx="70" cy="128" rx="34" ry="7" fill="rgba(0,0,0,0.45)"/>
+                <path d="M46 66 L22 114 L62 106 Z" fill="#115e59"/>
+                <path d="M78 86 L128 38 L132 42 L84 91 Z" fill="#ccfbf1" stroke="#2ec4b6" stroke-width="1"/>
+                <rect x="74" y="84" width="12" height="4" rx="1" transform="rotate(-45 80 86)" fill="#f4c95d"/>
+                <path d="M48 64 L92 64 L98 110 L42 110 Z" fill="#2ec4b6" stroke="#134e4a" stroke-width="2.5"/>
+                <rect x="46" y="76" width="48" height="9" rx="2" fill="#0f172a"/>
+                <rect x="45" y="92" width="50" height="8" rx="2" fill="#f4c95d"/>
+                <rect x="52" y="108" width="14" height="19" rx="4" fill="#1e293b"/>
+                <rect x="74" y="108" width="14" height="19" rx="4" fill="#1e293b"/>
+                <circle cx="70" cy="48" r="20" fill="#1e293b"/>
+                <path d="M46 46 Q70 20 94 46 L98 56 L42 56 Z" fill="#0f766e" stroke="#134e4a" stroke-width="2"/>
+                <path d="M62 32 L46 14 L58 26 Z" fill="#99f6e4"/>
+                <path d="M78 32 L94 14 L82 26 Z" fill="#99f6e4"/>
+                <circle cx="70" cy="31" r="4" fill="#ccfbf1"/>
+                <rect x="55" y="45" width="32" height="10" rx="3" fill="#0f172a"/>
+                <circle cx="67" cy="50" r="2.6" fill="#99f6e4"/>
+                <circle cx="79" cy="50" r="2.6" fill="#99f6e4"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="h-1.5 rounded-full bg-gradient-to-r from-[#e63946]/60 via-[#f4c95d]/50 to-[#2ec4b6]/60"></div>
+      </div>
+
+      <!-- Single Controls (Online & Local Turn-Based) -->
+      <div id="controls-single" class="neo-card rounded-2xl p-3.5 sm:p-4 shadow-xl space-y-2.5">
+        <div id="single-hint" class="text-xs font-bold text-slate-300">Pilih arti yang benar (Keyboard: 1 / 2 / 3 atau A / S / D)</div>
+        <div id="single-choices" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- Dual Controls (Local Speed Mode) -->
+      <div id="controls-dual" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="neo-card rounded-2xl p-3 sm:p-4 border border-[#e63946]/35 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold text-rose-300">
+            <span id="dual-p1-label">🔴 P1</span>
+            <span class="text-slate-400">A / S / D</span>
+          </div>
+          <div id="dual-p1-choices" class="grid grid-cols-1 gap-2"></div>
+        </div>
+        <div class="neo-card rounded-2xl p-3 sm:p-4 border border-[#2ec4b6]/35 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold text-teal-300">
+            <span id="dual-p2-label">🟢 P2</span>
+            <span class="text-slate-400">J / K / L atau ← / ↓ / →</span>
+          </div>
+          <div id="dual-p2-choices" class="grid grid-cols-1 gap-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MODAL: RESULT & REMATCH ================= -->
+    <div id="modal-result" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="neo-card rounded-2xl p-5 sm:p-6 w-full max-w-lg max-h-[92vh] flex flex-col gap-3.5 border border-[#f4c95d]/50 shadow-2xl">
+        <div class="text-center">
+          <span id="res-badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-[#f4c95d]/20 text-[#f4c95d] border border-[#f4c95d]/40 mb-1">
+            DUEL SELESAI
+          </span>
+          <h2 id="res-title" class="text-2xl sm:text-3xl font-bold text-white">MENANG!</h2>
+          <p id="res-subtitle" class="text-xs sm:text-sm text-slate-300 mt-0.5"></p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-xl p-3 bg-[#e63946]/10 border border-[#e63946]/35 text-center space-y-0.5">
+            <div id="res-p1-name" class="text-xs font-bold text-rose-300 truncate">P1</div>
+            <div id="res-p1-hp" class="text-xl sm:text-2xl font-bold text-white">100 HP</div>
+            <div id="res-p1-detail" class="text-[10px] sm:text-[11px] text-slate-300">Benar 0 • Salah 0</div>
+            <div id="res-p1-combo" class="text-[10px] text-[#f4c95d] font-bold">Combo maks: 0</div>
+          </div>
+          <div class="rounded-xl p-3 bg-[#2ec4b6]/10 border border-[#2ec4b6]/35 text-center space-y-0.5">
+            <div id="res-p2-name" class="text-xs font-bold text-teal-300 truncate">P2</div>
+            <div id="res-p2-hp" class="text-xl sm:text-2xl font-bold text-white">100 HP</div>
+            <div id="res-p2-detail" class="text-[10px] sm:text-[11px] text-slate-300">Benar 0 • Salah 0</div>
+            <div id="res-p2-combo" class="text-[10px] text-[#f4c95d] font-bold">Combo maks: 0</div>
+          </div>
+        </div>
+
+        <div id="res-wrong-box" class="hidden flex-1 min-h-0 flex flex-col">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-[#f4c95d] mb-1.5">📖 Kosakata yang Salah</p>
+          <div id="res-wrong-list" class="overflow-y-auto max-h-36 space-y-1.5 pr-1 no-scrollbar"></div>
+        </div>
+
+        <div id="res-rematch-msg" class="hidden text-center text-xs font-bold text-[#f4c95d]"></div>
+
+        <div class="space-y-2">
+          <button id="btn-rematch" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#f4c95d] to-amber-500 hover:brightness-105 text-slate-950 font-bold text-sm cursor-pointer shadow-lg">
+            🔄 Main Lagi (Rematch)
+          </button>
+          <button id="btn-res-exit" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer">
+            🚪 Keluar Room
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KONSTANTA & DATA KOSAKATA (TEPAT 244 ENTRI)
+    // =========================================================================
+    const PEER_PREFIX = "neodojo-jp-v1-";
+    const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const MAX_HP = 100;
+    const ATTACK_DMG = 10;
+    const TOTAL_ROUNDS = 10;
+    const ROUND_TIMER_SEC = 10;
+
+    const PEER_CONFIG = {
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:stun2.l.google.com:19302" }
+        ]
+      }
+    };
+
+    const VOCAB_LIST = [
+      { no: 1, jp: "せかい", meaning: "DUNIA" },
+      { no: 2, jp: "アジア", meaning: "ASIA" },
+      { no: 3, jp: "ヨーロッパ", meaning: "EROPA" },
+      { no: 4, jp: "アフリカ", meaning: "AFRIKA" },
+      { no: 5, jp: "にほん", meaning: "JEPANG" },
+      { no: 6, jp: "インドネシア", meaning: "INDONESIA" },
+      { no: 7, jp: "ちゅうごく", meaning: "CHINA" },
+      { no: 8, jp: "かんこく", meaning: "KOREA SELATAN" },
+      { no: 9, jp: "マレーシア", meaning: "MALAYSIA" },
+      { no: 10, jp: "タイ", meaning: "THAILAND" },
+      { no: 11, jp: "フィリピン", meaning: "FILIPINA" },
+      { no: 12, jp: "ベトナム", meaning: "VIETNAM" },
+      { no: 13, jp: "シンガポール", meaning: "SINGAPURA" },
+      { no: 14, jp: "ブルネイ", meaning: "BRUNEI" },
+      { no: 15, jp: "ホンコン", meaning: "HONGKONG" },
+      { no: 16, jp: "インド", meaning: "INDIA" },
+      { no: 17, jp: "サウジアラビア", meaning: "SAUDI ARABIA" },
+      { no: 18, jp: "オーストラリア", meaning: "AUSTRALIA" },
+      { no: 19, jp: "イギリス", meaning: "INGGRIS" },
+      { no: 20, jp: "ドイツ", meaning: "JERMAN" },
+      { no: 21, jp: "フランス", meaning: "PERANCIS" },
+      { no: 22, jp: "イタリア", meaning: "ITALIA" },
+      { no: 23, jp: "オランダ", meaning: "BELANDA" },
+      { no: 24, jp: "スペイン", meaning: "SPANYOL" },
+      { no: 25, jp: "ロシア", meaning: "RUSIA" },
+      { no: 26, jp: "アメリカ", meaning: "AMERIKA" },
+      { no: 27, jp: "カナダ", meaning: "KANADA" },
+      { no: 28, jp: "ほん", meaning: "BUKU" },
+      { no: 29, jp: "じしょ", meaning: "KAMUS" },
+      { no: 30, jp: "しんぶん", meaning: "KORAN" },
+      { no: 31, jp: "ざっし", meaning: "MAJALAH" },
+      { no: 32, jp: "はこ", meaning: "KOTAK" },
+      { no: 33, jp: "かばん", meaning: "TAS" },
+      { no: 34, jp: "かぎ", meaning: "KUNCI" },
+      { no: 35, jp: "えんぴつ", meaning: "PENSIL" },
+      { no: 36, jp: "ボールペン", meaning: "BALLPOINT" },
+      { no: 37, jp: "ペン", meaning: "PENA" },
+      { no: 38, jp: "ノート", meaning: "BUKU CATATAN" },
+      { no: 39, jp: "かみ", meaning: "KERTAS" },
+      { no: 40, jp: "たばこ", meaning: "ROKOK" },
+      { no: 41, jp: "マッチ", meaning: "KOREK API" },
+      { no: 42, jp: "はいざら", meaning: "ASBAK" },
+      { no: 43, jp: "ライター", meaning: "KOREK GAS" },
+      { no: 44, jp: "つくえ", meaning: "MEJA" },
+      { no: 45, jp: "いす", meaning: "KURSI" },
+      { no: 46, jp: "まど", meaning: "JENDELA" },
+      { no: 47, jp: "でんき", meaning: "LAMPU LISTRIK" },
+      { no: 48, jp: "スイッチ", meaning: "SAKLAR" },
+      { no: 49, jp: "ドア", meaning: "PINTU" },
+      { no: 50, jp: "テレビ", meaning: "TELEVISI" },
+      { no: 51, jp: "ラジオ", meaning: "RADIO" },
+      { no: 52, jp: "とけい", meaning: "JAM" },
+      { no: 53, jp: "カメラ", meaning: "KAMERA" },
+      { no: 54, jp: "じどうしゃ", meaning: "MOBIL" },
+      { no: 55, jp: "いえ", meaning: "RUMAH" },
+      { no: 56, jp: "にわ", meaning: "HALAMAN" },
+      { no: 57, jp: "かいしゃ", meaning: "PERUSAHAAN" },
+      { no: 58, jp: "じむしょ", meaning: "KANTOR" },
+      { no: 59, jp: "うけつけ", meaning: "BAGIAN PENERIMA TAMU" },
+      { no: 60, jp: "ロビー", meaning: "LOBBY" },
+      { no: 61, jp: "へや", meaning: "KAMAR" },
+      { no: 62, jp: "おてあらい", meaning: "TOILET" },
+      { no: 63, jp: "きょうしつ", meaning: "RUANG KELAS" },
+      { no: 64, jp: "しょくどう", meaning: "KANTIN" },
+      { no: 65, jp: "せんもん", meaning: "JURUSAN" },
+      { no: 66, jp: "でんき", meaning: "LISTRIK" },
+      { no: 67, jp: "きかい", meaning: "MESIN" },
+      { no: 68, jp: "コンピューター", meaning: "KOMPUTER" },
+      { no: 69, jp: "あさ", meaning: "PAGI" },
+      { no: 70, jp: "ひる", meaning: "SIANG" },
+      { no: 71, jp: "ばん", meaning: "MALAM" },
+      { no: 72, jp: "ごぜん", meaning: "SEBELUM JAM 12 SIANG" },
+      { no: 73, jp: "ごご", meaning: "SETELAH JAM 12 SIANG" },
+      { no: 74, jp: "えき", meaning: "STASIUN" },
+      { no: 75, jp: "こうじょう", meaning: "PABRIK" },
+      { no: 76, jp: "ぎんこう", meaning: "BANK" },
+      { no: 77, jp: "びょういん", meaning: "RUMAH SAKIT" },
+      { no: 78, jp: "デパート", meaning: "DEPARTMENT STORE" },
+      { no: 79, jp: "ほんや", meaning: "TOKO BUKU" },
+      { no: 80, jp: "とこや", meaning: "PANGKAS RAMBUT" },
+      { no: 81, jp: "たんじょうび", meaning: "ULANG TAHUN" },
+      { no: 82, jp: "ひこうき", meaning: "PESAWAT" },
+      { no: 83, jp: "しんかんせん", meaning: "KERETA CEPAT" },
+      { no: 84, jp: "でんしゃ", meaning: "KERETA LISTRIK" },
+      { no: 85, jp: "ちかてつ", meaning: "KERETA BAWAH TANAH" },
+      { no: 86, jp: "タクシー", meaning: "TAKSI" },
+      { no: 87, jp: "バス", meaning: "BIS" },
+      { no: 88, jp: "じてんしゃ", meaning: "SEPEDA" },
+      { no: 89, jp: "あるいて", meaning: "BERJALAN" },
+      { no: 90, jp: "ふね", meaning: "KAPAL" },
+      { no: 91, jp: "ひとり(で)", meaning: "SENDIRIAN" },
+      { no: 92, jp: "ともだち(と)", meaning: "BERSAMA TEMAN" },
+      { no: 93, jp: "こいびと(と)", meaning: "BERSAMA PACAR" },
+      { no: 94, jp: "あさごはん", meaning: "SARAPAN" },
+      { no: 95, jp: "ひるごはん", meaning: "MAKAN SIANG" },
+      { no: 96, jp: "ばんごはん", meaning: "MAKAN MALAM" },
+      { no: 97, jp: "たべもの", meaning: "MAKANAN" },
+      { no: 98, jp: "ごはん", meaning: "NASI" },
+      { no: 99, jp: "パン", meaning: "ROTI" },
+      { no: 100, jp: "にく", meaning: "DAGING" },
+      { no: 101, jp: "さかな", meaning: "IKAN" },
+      { no: 102, jp: "たまご", meaning: "TELUR" },
+      { no: 103, jp: "やさい", meaning: "SAYURAN" },
+      { no: 104, jp: "くだもの", meaning: "BUAH, BUAHAN" },
+      { no: 105, jp: "りんご", meaning: "APEL" },
+      { no: 106, jp: "みかん", meaning: "JERUK" },
+      { no: 107, jp: "バナナ", meaning: "PISANG" },
+      { no: 108, jp: "ぶどう", meaning: "ANGGUR" },
+      { no: 109, jp: "パイナップル", meaning: "NANAS" },
+      { no: 110, jp: "すいか", meaning: "SEMANGKA" },
+      { no: 111, jp: "のみもの", meaning: "MINUMAN" },
+      { no: 112, jp: "コーヒー", meaning: "KOPI" },
+      { no: 113, jp: "こうちゃ", meaning: "TEH" },
+      { no: 114, jp: "おちゃ", meaning: "TEH JEPANG" },
+      { no: 115, jp: "ぎゅうにゅう", meaning: "SUSU SAPI" },
+      { no: 116, jp: "ジュース", meaning: "JUS" },
+      { no: 117, jp: "ビール", meaning: "BIR" },
+      { no: 118, jp: "ウイスキー", meaning: "WISKY" },
+      { no: 119, jp: "おさけ", meaning: "SAKE" },
+      { no: 120, jp: "みず", meaning: "AIR" },
+      { no: 121, jp: "シャツ", meaning: "KEMEJA" },
+      { no: 122, jp: "ネクタイ", meaning: "DASI" },
+      { no: 123, jp: "くつ", meaning: "SEPATU" },
+      { no: 124, jp: "くすり", meaning: "OBAT" },
+      { no: 125, jp: "はな", meaning: "BUNGA" },
+      { no: 126, jp: "てがみ", meaning: "SURAT" },
+      { no: 127, jp: "きって", meaning: "PERANGKO" },
+      { no: 128, jp: "ふうとう", meaning: "AMPLOP" },
+      { no: 129, jp: "エアメール", meaning: "POS UDARA" },
+      { no: 130, jp: "はがき", meaning: "KARTU POS" },
+      { no: 131, jp: "えはがき", meaning: "KARTU POS BERGAMBAR" },
+      { no: 132, jp: "きっぷ", meaning: "KARCIS" },
+      { no: 133, jp: "えいが", meaning: "FILM" },
+      { no: 134, jp: "こうぎ", meaning: "KULIAH" },
+      { no: 135, jp: "はし", meaning: "SUMPIT / JEMBATAN" },
+      { no: 136, jp: "スプーン", meaning: "SENDOK" },
+      { no: 137, jp: "フォーク", meaning: "GARPU" },
+      { no: 138, jp: "ナイフ", meaning: "PISAU" },
+      { no: 139, jp: "ドライバー", meaning: "OBENG" },
+      { no: 140, jp: "スパナ", meaning: "KUNCI PAS" },
+      { no: 141, jp: "ペンチ", meaning: "TANG" },
+      { no: 142, jp: "はさみ", meaning: "GUNTING" },
+      { no: 143, jp: "ナイフ", meaning: "PISAU" },
+      { no: 144, jp: "かぞく", meaning: "KELUARGA" },
+      { no: 145, jp: "きょうだい", meaning: "SAUDARA" },
+      { no: 146, jp: "おとうさん", meaning: "BAPAK (ORANG LAIN)" },
+      { no: 147, jp: "おかあさん", meaning: "IBU (ORANG LAIN)" },
+      { no: 148, jp: "おにいさん", meaning: "KAKAK LAKI (ORANG LAIN)" },
+      { no: 149, jp: "おねえさん", meaning: "KAKAK PEREMPUAN (ORANG LAIN)" },
+      { no: 150, jp: "おとうとさん", meaning: "ADIK LAKI (ORANG LAIN)" },
+      { no: 151, jp: "いもうとさん", meaning: "ADIK PEREMPUAN (ORANG LAIN)" },
+      { no: 152, jp: "にもつ", meaning: "BARANG" },
+      { no: 153, jp: "カタログ", meaning: "KATALOG" },
+      { no: 154, jp: "レポート", meaning: "LAPORAN" },
+      { no: 155, jp: "おかね", meaning: "UANG" },
+      { no: 156, jp: "やま", meaning: "GUNUNG" },
+      { no: 157, jp: "かわ", meaning: "SUNGAI" },
+      { no: 158, jp: "まち", meaning: "KOTA" },
+      { no: 159, jp: "うみ", meaning: "LAUT" },
+      { no: 160, jp: "ぶたにく", meaning: "DAGING BABI" },
+      { no: 161, jp: "とりにく", meaning: "DAGING AYAM" },
+      { no: 162, jp: "ぎゅうにく", meaning: "DAGING SAPI" },
+      { no: 163, jp: "りょうり", meaning: "MASAKAN" },
+      { no: 164, jp: "スポーツ", meaning: "OLAH RAGA" },
+      { no: 165, jp: "ピンポン", meaning: "PINGPONG" },
+      { no: 166, jp: "テニス", meaning: "TENIS" },
+      { no: 167, jp: "サッカー", meaning: "SEPAK BOLA" },
+      { no: 168, jp: "スキー", meaning: "SKI" },
+      { no: 169, jp: "やきゅう", meaning: "BASEBALL" },
+      { no: 170, jp: "おんがく", meaning: "MUSIK" },
+      { no: 171, jp: "うた", meaning: "LAGU" },
+      { no: 172, jp: "ギター", meaning: "GITAR" },
+      { no: 173, jp: "ダンス", meaning: "DANSA" },
+      { no: 174, jp: "かんじ", meaning: "HURUF KANJI" },
+      { no: 175, jp: "ひらがな", meaning: "HURUF HIRAGANA" },
+      { no: 176, jp: "かたかな", meaning: "HURUF KATAKANA" },
+      { no: 177, jp: "ローマじ", meaning: "HURUF ROMAWI" },
+      { no: 178, jp: "ゆうびんきょく", meaning: "KANTOR POS" },
+      { no: 179, jp: "ポスト", meaning: "BIS SURAT" },
+      { no: 180, jp: "レストラン", meaning: "RESTORAN" },
+      { no: 181, jp: "がっこう", meaning: "SEKOLAH" },
+      { no: 182, jp: "たいしかん", meaning: "KEDUBES" },
+      { no: 183, jp: "パスポート", meaning: "PASPOR" },
+      { no: 184, jp: "こうえん", meaning: "TAMAN" },
+      { no: 185, jp: "ビル", meaning: "GEDUNG" },
+      { no: 186, jp: "おとこのひと", meaning: "LAKI, LAKI" },
+      { no: 187, jp: "おんなのひと", meaning: "PEREMPUAN" },
+      { no: 188, jp: "うえ", meaning: "ATAS" },
+      { no: 189, jp: "した", meaning: "BAWAH" },
+      { no: 190, jp: "まえ", meaning: "DEPAN" },
+      { no: 191, jp: "うしろ", meaning: "BELAKANG" },
+      { no: 192, jp: "みぎ", meaning: "KANAN" },
+      { no: 193, jp: "ひだり", meaning: "KIRI" },
+      { no: 194, jp: "なか", meaning: "DALAM" },
+      { no: 195, jp: "そと", meaning: "LUAR" },
+      { no: 196, jp: "あいだ", meaning: "ANTARA" },
+      { no: 197, jp: "てんき", meaning: "CUACA" },
+      { no: 198, jp: "はれ", meaning: "CERAH" },
+      { no: 199, jp: "くもり", meaning: "MENDUNG" },
+      { no: 200, jp: "あめ", meaning: "HUJAN" },
+      { no: 201, jp: "ゆき", meaning: "SALJU" },
+      { no: 202, jp: "りょこう", meaning: "TAMASYA" },
+      { no: 203, jp: "おみやげ", meaning: "OLEH, OLEH" },
+      { no: 204, jp: "しごと", meaning: "PEKERJAAN" },
+      { no: 205, jp: "せんせい", meaning: "GURU" },
+      { no: 206, jp: "サラリーマン", meaning: "KARYAWAN" },
+      { no: 207, jp: "おまわりさん", meaning: "POLISI" },
+      { no: 208, jp: "おいしゃさん", meaning: "DOKTER" },
+      { no: 209, jp: "エンジニア", meaning: "AHLI MESIN" },
+      { no: 210, jp: "ラジカセ", meaning: "RADIO KASET" },
+      { no: 211, jp: "しお", meaning: "GARAM" },
+      { no: 212, jp: "さとう", meaning: "GULA" },
+      { no: 213, jp: "しょうゆ", meaning: "KECAP ASIN" },
+      { no: 214, jp: "せっけん", meaning: "SABUN MANDI" },
+      { no: 215, jp: "タオル", meaning: "HANDUK" },
+      { no: 216, jp: "はみがき", meaning: "PASTA GIGI" },
+      { no: 217, jp: "はブラシ", meaning: "SIKAT GIGI" },
+      { no: 218, jp: "シャンプー", meaning: "SAMPO" },
+      { no: 219, jp: "かさ", meaning: "PAYUNG" },
+      { no: 220, jp: "ふく", meaning: "PAKAIAN" },
+      { no: 221, jp: "きもの", meaning: "KIMONO" },
+      { no: 222, jp: "かお", meaning: "WAJAH" },
+      { no: 223, jp: "かみ", meaning: "RAMBUT" },
+      { no: 224, jp: "め", meaning: "MATA" },
+      { no: 225, jp: "みみ", meaning: "TELINGA" },
+      { no: 226, jp: "はな", meaning: "HIDUNG" },
+      { no: 227, jp: "くち", meaning: "MULUT" },
+      { no: 228, jp: "は", meaning: "GIGI" },
+      { no: 229, jp: "て", meaning: "TANGAN" },
+      { no: 230, jp: "あし", meaning: "KAKI" },
+      { no: 231, jp: "でんきせいひん", meaning: "PERALATAN LISTRIK" },
+      { no: 232, jp: "れいぞうこ", meaning: "LEMARI ES" },
+      { no: 233, jp: "すいはんき", meaning: "RICE COOKER" },
+      { no: 234, jp: "そうじき", meaning: "VACUUM CLEANER" },
+      { no: 235, jp: "せんたくき", meaning: "MESIN CUCI" },
+      { no: 236, jp: "オーバー", meaning: "MANTEL" },
+      { no: 237, jp: "コート", meaning: "JAS HUJAN" },
+      { no: 238, jp: "セーター", meaning: "SWEATER" },
+      { no: 239, jp: "ぼうし", meaning: "TOPI" },
+      { no: 240, jp: "てぶくろ", meaning: "SARUNG TANGAN" },
+      { no: 241, jp: "マフラー", meaning: "SYAL" },
+      { no: 242, jp: "こうさてん", meaning: "PEREMPATAN" },
+      { no: 243, jp: "しんごう", meaning: "LAMPU MERAH" },
+      { no: 244, jp: "しゅみ", meaning: "HOBBY" }
+    ];
+
+    const LEVELS = [
+      { max: 25, label: "1–25" },
+      { max: 50, label: "1–50" },
+      { max: 75, label: "1–75" },
+      { max: 100, label: "1–100" },
+      { max: 125, label: "1–125" },
+      { max: 150, label: "1–150" },
+      { max: 175, label: "1–175" },
+      { max: 200, label: "1–200" },
+      { max: 225, label: "1–225" },
+      { max: 244, label: "1–244" }
+    ];
+
+    // =========================================================================
+    // 2. WEB AUDIO API (EFEK SUARA PROSEDURAL)
+    // =========================================================================
+    class SoundFX {
+      constructor() { this.ctx = null; this.muted = false; }
+      init() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+        } catch (e) {}
+      }
+      tone(freq, type, dur, vol = 0.14, delay = 0, endFreq = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + dur);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(vol, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + dur + 0.02);
+      }
+      slash() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const len = Math.floor(this.ctx.sampleRate * 0.15);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const f = this.ctx.createBiquadFilter(); f.type = "bandpass";
+        f.frequency.setValueAtTime(2200, this.ctx.currentTime);
+        f.frequency.exponentialRampToValueAtTime(380, this.ctx.currentTime + 0.15);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.18, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+        src.connect(f); f.connect(g); g.connect(this.ctx.destination); src.start();
+      }
+      hit() { this.tone(150, "sawtooth", 0.17, 0.18, 0, 48); }
+      correct() { this.tone(523.25, "triangle", 0.1, 0.13, 0); this.tone(659.25, "triangle", 0.17, 0.14, 0.07); }
+      wrong() { this.tone(190, "sawtooth", 0.16, 0.13, 0, 130); this.tone(145, "sawtooth", 0.22, 0.13, 0.09, 100); }
+      gong() { this.tone(110, "sine", 0.65, 0.2, 0, 82); this.tone(220, "triangle", 0.48, 0.1, 0, 165); }
+      beep(go = false) { this.tone(go ? 1046.5 : 523.25, go ? "triangle" : "sine", go ? 0.34 : 0.13, 0.16); }
+      victory() {
+        this.tone(523.25, "triangle", 0.14, 0.15, 0);
+        this.tone(659.25, "triangle", 0.14, 0.15, 0.11);
+        this.tone(783.99, "triangle", 0.14, 0.15, 0.22);
+        this.tone(1046.5, "triangle", 0.4, 0.18, 0.33);
+      }
+      defeat() {
+        this.tone(329.63, "sawtooth", 0.22, 0.14, 0);
+        this.tone(293.66, "sawtooth", 0.22, 0.14, 0.17);
+        this.tone(220, "sawtooth", 0.45, 0.16, 0.34, 155);
+      }
+    }
+    const sfx = new SoundFX();
+
+    // =========================================================================
+    // 3. HELPER UMUM
+    // =========================================================================
+    const el = (id) => document.getElementById(id);
+
+    function showToast(msg, type = "info") {
+      const wrap = el("toast-wrap");
+      const t = document.createElement("div");
+      const map = {
+        info: "bg-slate-900/95 border-[#f4c95d]/60 text-[#f4c95d]",
+        success: "bg-emerald-950/95 border-emerald-400 text-emerald-200",
+        error: "bg-rose-950/95 border-rose-400 text-rose-200"
+      };
+      t.className = `pointer-events-auto rounded-xl border px-4 py-2.5 text-xs font-bold text-center shadow-xl ${map[type] || map.info}`;
+      t.textContent = msg;
+      wrap.appendChild(t);
+      setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity 0.25s"; setTimeout(() => t.remove(), 260); }, 2600);
+    }
+
+    function copyText(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function genCode() {
+      let c = "";
+      for (let i = 0; i < 6; i++) c += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+      return c;
+    }
+
+    // Buat 10 soal unik dengan proteksi homograf & duplikat arti
+    function generateQuestions(levelMax) {
+      const pool = VOCAB_LIST.filter((v) => v.no <= levelMax);
+      const shuffledPool = shuffle(pool);
+      const picked = [];
+      const usedJp = new Set();
+
+      for (const item of shuffledPool) {
+        if (picked.length >= TOTAL_ROUNDS) break;
+        if (!usedJp.has(item.jp)) {
+          picked.push(item);
+          usedJp.add(item.jp);
+        }
+      }
+      for (const item of shuffledPool) {
+        if (picked.length >= TOTAL_ROUNDS) break;
+        if (!picked.some((p) => p.no === item.no)) picked.push(item);
+      }
+
+      return picked.map((target) => {
+        const targetLower = target.meaning.trim().toLowerCase();
+        // Proteksi homograf (jp sama) & duplikat arti (meaning sama)
+        let candidates = pool.filter(
+          (v) => v.jp !== target.jp && v.meaning.trim().toLowerCase() !== targetLower
+        );
+        if (candidates.length < 2) {
+          candidates = VOCAB_LIST.filter(
+            (v) => v.jp !== target.jp && v.meaning.trim().toLowerCase() !== targetLower
+          );
+        }
+        const usedMeaningLower = new Set([targetLower]);
+        const distractors = [];
+        for (const c of shuffle(candidates)) {
+          const mLow = c.meaning.trim().toLowerCase();
+          if (!usedMeaningLower.has(mLow)) {
+            usedMeaningLower.add(mLow);
+            distractors.push(c.meaning.trim().toUpperCase());
+            if (distractors.length === 2) break;
+          }
+        }
+        const options = shuffle([target.meaning.trim().toUpperCase(), ...distractors]);
+        return {
+          no: target.no,
+          jp: target.jp,
+          options,
+          correctIndex: options.indexOf(target.meaning.trim().toUpperCase()),
+          correctMeaning: target.meaning.trim().toUpperCase()
+        };
+      });
+    }
+
+    // =========================================================================
+    // 4. STATE UTAMA
+    // =========================================================================
+    const state = {
+      // Lobby selection
+      hostMode: "speed",
+      hostLevel: 25,
+      localMode: "speed",
+      localLevel: 25,
+
+      // Online PeerJS
+      peer: null,
+      conn: null,
+      role: null, // 'p1' (host) | 'p2' (guest)
+      roomCode: "",
+      p1Name: "Samurai 1",
+      p2Name: "Samurai 2",
+      guestConnected: false,
+      connectTimeout: null,
+      pingInterval: null,
+      lastPingSent: 0,
+
+      // Match state (shared)
+      inMatch: false,
+      isLocal: false,
+      mode: "speed",
+      levelMax: 25,
+      questions: [],
+      qIndex: 0,
+      turnSide: "p1",
+      questionResolved: {},
+      p1Hp: MAX_HP,
+      p2Hp: MAX_HP,
+      p1Stats: { correct: 0, wrong: 0, combo: 0, maxCombo: 0 },
+      p2Stats: { correct: 0, wrong: 0, combo: 0, maxCombo: 0 },
+      wrongItems: [],
+      timerLeft: ROUND_TIMER_SEC,
+      timerInterval: null,
+      nextTimeout: null,
+      myRematch: false,
+      oppRematch: false,
+      localLocked: false
+    };
+
+    // =========================================================================
+    // 5. VISUAL FX & NAVIGASI LAYAR
+    // =========================================================================
+    function createSakura() {
+      const layer = el("sakura-layer");
+      layer.innerHTML = "";
+      for (let i = 0; i < 15; i++) {
+        const p = document.createElement("div");
+        p.className = "petal";
+        p.style.background = i % 3 === 0
+          ? "linear-gradient(135deg,#fde68a,#f4a261)"
+          : "linear-gradient(135deg,#fbcfe8,#e63946)";
+        const sz = 7 + Math.random() * 8;
+        p.style.width = sz + "px";
+        p.style.height = (sz * 0.7) + "px";
+        p.style.left = Math.random() * 100 + "vw";
+        p.style.animationDuration = (10 + Math.random() * 10) + "s";
+        p.style.animationDelay = (-Math.random() * 15) + "s";
+        layer.appendChild(p);
+      }
+    }
+
+    function showScreen(name) {
+      el("screen-home").classList.toggle("hidden", name !== "home");
+      el("screen-room-lobby").classList.toggle("hidden", name !== "room-lobby");
+      el("screen-arena").classList.toggle("hidden", name !== "arena");
+      if (name !== "arena") el("overlay-countdown").classList.add("hidden");
+    }
+
+    function updateHPBars() {
+      el("hud-p1-hp").textContent = String(state.p1Hp);
+      el("hud-p2-hp").textContent = String(state.p2Hp);
+      el("hud-p1-bar").style.width = `${state.p1Hp}%`;
+      el("hud-p1-trail").style.width = `${state.p1Hp}%`;
+      el("hud-p2-bar").style.width = `${state.p2Hp}%`;
+      el("hud-p2-trail").style.width = `${state.p2Hp}%`;
+    }
+
+    function resetFighters() {
+      el("fighter-p1").className = "fighter-wrap fighter-idle w-16 h-16 sm:w-28 sm:h-28";
+      el("fighter-p2").className = "fighter-wrap fighter-idle w-16 h-16 sm:w-28 sm:h-28";
+    }
+
+    function playAttackFX(attacker, victim) {
+      sfx.slash();
+      setTimeout(() => sfx.hit(), 110);
+      const att = el(attacker === "p1" ? "fighter-p1" : "fighter-p2");
+      const vic = el(victim === "p1" ? "fighter-p1" : "fighter-p2");
+      const slash = el("slash-fx");
+      const stage = el("battle-stage");
+
+      att.classList.remove("fighter-idle", "p1-lunge", "p2-lunge");
+      void att.offsetWidth;
+      att.classList.add(attacker === "p1" ? "p1-lunge" : "p2-lunge");
+      slash.className = `slash-fx ${attacker === "p1" ? "slash-r" : "slash-l"}`;
+
+      setTimeout(() => {
+        vic.classList.remove("fighter-idle", "hurt-l", "hurt-r");
+        void vic.offsetWidth;
+        vic.classList.add(victim === "p1" ? "hurt-l" : "hurt-r");
+        stage.classList.remove("shake");
+        void stage.offsetWidth;
+        stage.classList.add("shake");
+        spawnFloatDmg(victim, `-${ATTACK_DMG}`);
+      }, 125);
+    }
+
+    function spawnFloatDmg(side, txt) {
+      const fx = el("fx-layer");
+      const d = document.createElement("div");
+      d.className = "float-dmg";
+      d.textContent = txt;
+      d.style.left = side === "p1" ? "16%" : "84%";
+      d.style.top = "38%";
+      fx.appendChild(d);
+      setTimeout(() => d.remove(), 920);
+    }
+
+    // =========================================================================
+    // 6. RENDER SELECTOR LEVEL & MODE
+    // =========================================================================
+    function renderLevelGrid(containerId, currentMax, badgeId, onPick, disabled = false) {
+      const wrap = el(containerId);
+      wrap.innerHTML = "";
+      LEVELS.forEach((lvl) => {
+        const b = document.createElement("button");
+        const active = lvl.max === currentMax;
+        b.disabled = disabled;
+        b.className = `rounded-lg py-1.5 px-1 text-[11px] font-bold border transition ${
+          active
+            ? "bg-[#f4c95d]/25 border-[#f4c95d] text-[#f4c95d]"
+            : "bg-slate-900/75 border-slate-700 text-slate-300 hover:border-slate-500"
+        } ${disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`;
+        b.textContent = lvl.label;
+        b.addEventListener("click", () => { if (!disabled) onPick(lvl.max); });
+        wrap.appendChild(b);
+      });
+      if (badgeId) {
+        const f = LEVELS.find((l) => l.max === currentMax);
+        el(badgeId).textContent = f ? f.label : "1–25";
+      }
+    }
+
+    function refreshAllSelectors() {
+      renderLevelGrid("host-level-grid", state.hostLevel, "host-level-badge", (v) => {
+        state.hostLevel = v; refreshAllSelectors();
+      });
+      renderLevelGrid("local-level-grid", state.localLevel, "local-level-badge", (v) => {
+        state.localLevel = v; refreshAllSelectors();
+      });
+
+      document.querySelectorAll(".host-mode-btn").forEach((b) => {
+        const act = b.dataset.hostMode === state.hostMode;
+        b.className = `host-mode-btn rounded-xl p-2.5 border-2 text-left transition cursor-pointer ${act ? "bg-[#f4c95d]/20 border-[#f4c95d]" : "bg-slate-900/75 border-slate-700"}`;
+      });
+      document.querySelectorAll(".local-mode-btn").forEach((b) => {
+        const act = b.dataset.localMode === state.localMode;
+        b.className = `local-mode-btn rounded-xl p-2.5 border-2 text-left transition cursor-pointer ${act ? "bg-[#f4c95d]/20 border-[#f4c95d]" : "bg-slate-900/75 border-slate-700"}`;
+      });
+    }
+
+    function refreshRoomLobbyUI() {
+      const isHost = state.role === "p1";
+      el("lobby-code-display").textContent = state.roomCode || "------";
+      el("lobby-p1-name").textContent = state.p1Name;
+      el("lobby-p2-name").textContent = state.guestConnected ? state.p2Name : "Menunggu...";
+      el("lobby-p2-status").textContent = state.guestConnected ? "● Siap" : "○ Kosong";
+      el("lobby-p2-status").className = `text-[10px] font-bold mt-1 ${state.guestConnected ? "text-emerald-300" : "text-amber-300"}`;
+
+      el("lobby-live-text").textContent = state.guestConnected
+        ? "Lawan Terhubung! Siap duel."
+        : "Online • Menunggu lawan bergabung...";
+
+      el("lobby-settings-hint").textContent = isHost ? "Kamu (Host) dapat mengubah pengaturan" : "Diatur oleh Host secara real-time";
+
+      document.querySelectorAll(".lobby-mode-btn").forEach((b) => {
+        const act = b.dataset.lobbyMode === state.mode;
+        b.disabled = !isHost;
+        b.className = `lobby-mode-btn rounded-xl py-2 px-2.5 border text-xs font-bold ${
+          act ? "bg-[#f4c95d]/25 border-[#f4c95d] text-[#f4c95d]" : "bg-slate-900 border-slate-700 text-slate-300"
+        } ${!isHost ? "opacity-65 cursor-not-allowed" : "cursor-pointer"}`;
+      });
+
+      renderLevelGrid("lobby-level-grid", state.levelMax, null, (v) => {
+        state.levelMax = v;
+        state.hostLevel = v;
+        refreshRoomLobbyUI();
+        sendData({ type: "lobby_update", mode: state.mode, levelMax: state.levelMax });
+      }, !isHost);
+
+      if (isHost) {
+        el("btn-host-start").classList.remove("hidden");
+        el("btn-host-start").disabled = !state.guestConnected;
+        el("guest-lobby-wait").classList.add("hidden");
+      } else {
+        el("btn-host-start").classList.add("hidden");
+        el("guest-lobby-wait").classList.remove("hidden");
+      }
+    }
+
+    // =========================================================================
+    // 7. PEERJS CONNECTION & PROTOCOL
+    // =========================================================================
+    function sendData(payload) {
+      if (state.conn && state.conn.open) {
+        try { state.conn.send(payload); } catch (e) {}
+      }
+    }
+
+    function destroyPeer() {
+      if (state.connectTimeout) { clearTimeout(state.connectTimeout); state.connectTimeout = null; }
+      if (state.pingInterval) { clearInterval(state.pingInterval); state.pingInterval = null; }
+      if (state.timerInterval) { clearInterval(state.timerInterval); state.timerInterval = null; }
+      if (state.nextTimeout) { clearTimeout(state.nextTimeout); state.nextTimeout = null; }
+      if (state.conn) { try { state.conn.close(); } catch (e) {} state.conn = null; }
+      if (state.peer) { try { state.peer.destroy(); } catch (e) {} state.peer = null; }
+      state.guestConnected = false;
+      state.inMatch = false;
+      el("ping-pill").classList.add("hidden");
+    }
+
+    function startPingLoop() {
+      if (state.pingInterval) clearInterval(state.pingInterval);
+      el("ping-pill").classList.remove("hidden");
+      state.pingInterval = setInterval(() => {
+        if (state.conn && state.conn.open) {
+          state.lastPingSent = Date.now();
+          sendData({ type: "ping", t: state.lastPingSent });
+        }
+      }, 4000);
+    }
+
+    // HOST: Buat Room
+    function createRoom(attempt = 0) {
+      if (typeof Peer === "undefined") {
+        el("peerjs-missing-banner").classList.remove("hidden");
+        showToast("Library PeerJS gagal dimuat dari CDN.", "error");
+        return;
+      }
+      if (attempt > 5) {
+        showToast("Gagal membuat kode room unik. Coba lagi.", "error");
+        return;
+      }
+      sfx.init();
+      destroyPeer();
+
+      const code = genCode();
+      state.role = "p1";
+      state.isLocal = false;
+      state.roomCode = code;
+      state.p1Name = (el("host-name").value.trim() || "Samurai 1").slice(0, 16);
+      state.p2Name = "Menunggu...";
+      state.mode = state.hostMode;
+      state.levelMax = state.hostLevel;
+      state.guestConnected = false;
+
+      const peer = new Peer(PEER_PREFIX + code, PEER_CONFIG);
+      state.peer = peer;
+
+      peer.on("open", () => {
+        showScreen("room-lobby");
+        refreshRoomLobbyUI();
+        showToast(`Room ${code} berhasil dibuat!`, "success");
+      });
+
+      peer.on("connection", (incomingConn) => {
+        if (state.guestConnected && state.conn && state.conn.open) {
+          incomingConn.on("open", () => {
+            incomingConn.send({ type: "room_full" });
+            setTimeout(() => incomingConn.close(), 300);
+          });
+          return;
+        }
+        state.conn = incomingConn;
+        setupConnectionListeners(incomingConn);
+      });
+
+      peer.on("error", (err) => {
+        if (err && err.type === "unavailable-id") {
+          createRoom(attempt + 1);
+        } else {
+          showToast("Koneksi PeerJS bermasalah. Coba lagi.", "error");
+        }
+      });
+    }
+
+    // GUEST: Gabung Room
+    function joinRoom() {
+      const errEl = el("guest-error");
+      const statusEl = el("guest-status");
+      errEl.classList.add("hidden");
+
+      if (typeof Peer === "undefined") {
+        el("peerjs-missing-banner").classList.remove("hidden");
+        showToast("Library PeerJS gagal dimuat dari CDN.", "error");
+        return;
+      }
+
+      const code = el("guest-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (code.length !== 6) {
+        errEl.textContent = "Masukkan kode room tepat 6 karakter.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      sfx.init();
+      destroyPeer();
+
+      state.role = "p2";
+      state.isLocal = false;
+      state.roomCode = code;
+      state.p2Name = (el("guest-name").value.trim() || "Samurai 2").slice(0, 16);
+
+      statusEl.textContent = "Menghubungkan ke broker PeerJS...";
+      statusEl.classList.remove("hidden");
+      el("btn-join-room").disabled = true;
+
+      const peer = new Peer(undefined, PEER_CONFIG);
+      state.peer = peer;
+
+      state.connectTimeout = setTimeout(() => {
+        if (!state.guestConnected) {
+          destroyPeer();
+          el("btn-join-room").disabled = false;
+          statusEl.classList.add("hidden");
+          errEl.textContent = "Gagal terhubung ke lawan — pastikan Host masih membuka halaman, atau coba refresh/ganti jaringan.";
+          errEl.classList.remove("hidden");
+        }
+      }, 12000);
+
+      peer.on("open", () => {
+        statusEl.textContent = `Mencari room ${code}...`;
+        const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+        state.conn = conn;
+        setupConnectionListeners(conn);
+      });
+
+      peer.on("error", (err) => {
+        if (state.connectTimeout) { clearTimeout(state.connectTimeout); state.connectTimeout = null; }
+        el("btn-join-room").disabled = false;
+        statusEl.classList.add("hidden");
+        if (err && err.type === "peer-unavailable") {
+          errEl.textContent = "Kode room tidak ditemukan atau Host sudah menutup room.";
+        } else {
+          errEl.textContent = "Gagal terhubung ke broker PeerJS. Periksa koneksi internetmu.";
+        }
+        errEl.classList.remove("hidden");
+      });
+    }
+
+    function setupConnectionListeners(conn) {
+      conn.on("open", () => {
+        if (state.connectTimeout) { clearTimeout(state.connectTimeout); state.connectTimeout = null; }
+        if (state.role === "p2") {
+          el("btn-join-room").disabled = false;
+          el("guest-status").textContent = "Terhubung! Menunggu Host memulai duel...";
+          sendData({ type: "guest_hello", name: state.p2Name });
+          startPingLoop();
+        }
+      });
+
+      conn.on("data", (msg) => handlePeerMessage(msg));
+
+      conn.on("close", () => {
+        if (state.inMatch || !el("screen-room-lobby").classList.contains("hidden")) {
+          showToast("Koneksi dengan lawan terputus.", "error");
+          el("modal-result").classList.add("hidden");
+          destroyPeer();
+          showScreen("home");
+        }
+      });
+    }
+
+    function handlePeerMessage(msg) {
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "ping") {
+        sendData({ type: "pong", t: msg.t });
+        return;
+      }
+      if (msg.type === "pong") {
+        const ms = Math.max(1, Date.now() - msg.t);
+        el("ping-text").textContent = `${ms} ms`;
+        return;
+      }
+      if (msg.type === "room_full") {
+        destroyPeer();
+        el("btn-join-room").disabled = false;
+        el("guest-status").classList.add("hidden");
+        el("guest-error").textContent = "Room sudah penuh (sudah ada lawan).";
+        el("guest-error").classList.remove("hidden");
+        return;
+      }
+
+      // Host receives Guest hello
+      if (msg.type === "guest_hello" && state.role === "p1") {
+        state.p2Name = (msg.name || "Samurai 2").slice(0, 16);
+        state.guestConnected = true;
+        refreshRoomLobbyUI();
+        sendData({
+          type: "host_welcome",
+          p1Name: state.p1Name,
+          mode: state.mode,
+          levelMax: state.levelMax
+        });
+        startPingLoop();
+        sfx.correct();
+        showToast(`${state.p2Name} bergabung!`, "success");
+        return;
+      }
+
+      // Guest receives Host welcome
+      if (msg.type === "host_welcome" && state.role === "p2") {
+        state.p1Name = msg.p1Name || "Samurai 1";
+        state.mode = msg.mode;
+        state.levelMax = msg.levelMax;
+        state.guestConnected = true;
+        showScreen("room-lobby");
+        refreshRoomLobbyUI();
+        sfx.correct();
+        return;
+      }
+
+      // Lobby live settings update
+      if (msg.type === "lobby_update" && state.role === "p2") {
+        state.mode = msg.mode;
+        state.levelMax = msg.levelMax;
+        refreshRoomLobbyUI();
+        return;
+      }
+
+      // Match Start (synchronized 10 questions)
+      if (msg.type === "match_start") {
+        state.mode = msg.mode;
+        state.levelMax = msg.levelMax;
+        state.questions = msg.questions;
+        beginMatchArena();
+        return;
+      }
+
+      // Host validates Guest answer
+      if (msg.type === "answer" && state.role === "p1") {
+        hostResolveAnswer("p2", msg.qIndex, msg.choiceIndex);
+        return;
+      }
+
+      // Guest receives authoritative result
+      if (msg.type === "question_result") {
+        applyQuestionResult(msg);
+        return;
+      }
+
+      if (msg.type === "next_question") {
+        state.qIndex = msg.qIndex;
+        state.turnSide = msg.turnSide;
+        renderOnlineRound();
+        return;
+      }
+
+      if (msg.type === "match_end") {
+        state.p1Hp = msg.p1Hp;
+        state.p2Hp = msg.p2Hp;
+        state.p1Stats = msg.p1Stats;
+        state.p2Stats = msg.p2Stats;
+        state.wrongItems = msg.wrongItems || [];
+        updateHPBars();
+        showResultModal(false);
+        return;
+      }
+
+      if (msg.type === "rematch_ready") {
+        state.oppRematch = true;
+        updateRematchUI();
+        if (state.role === "p1" && state.myRematch && state.oppRematch) {
+          hostStartMatch();
+        }
+        return;
+      }
+    }
+
+    // =========================================================================
+    // 8. HOST-AUTHORITATIVE ONLINE MATCH LOGIC
+    // =========================================================================
+    function hostStartMatch() {
+      if (state.role !== "p1" || !state.guestConnected) return;
+      const qs = generateQuestions(state.levelMax);
+      state.questions = qs;
+      sendData({
+        type: "match_start",
+        mode: state.mode,
+        levelMax: state.levelMax,
+        questions: qs
+      });
+      beginMatchArena();
+    }
+
+    function beginMatchArena() {
+      el("modal-result").classList.add("hidden");
+      state.inMatch = true;
+      state.qIndex = 0;
+      state.turnSide = "p1";
+      state.questionResolved = {};
+      state.p1Hp = MAX_HP;
+      state.p2Hp = MAX_HP;
+      state.p1Stats = { correct: 0, wrong: 0, combo: 0, maxCombo: 0 };
+      state.p2Stats = { correct: 0, wrong: 0, combo: 0, maxCombo: 0 };
+      state.wrongItems = [];
+      state.myRematch = false;
+      state.oppRematch = false;
+
+      showScreen("arena");
+      el("hud-p1-name").textContent = state.p1Name;
+      el("hud-p2-name").textContent = state.p2Name;
+      el("hud-p1-tag").textContent = state.role === "p1" ? "KAMU" : "HOST";
+      el("hud-p2-tag").textContent = state.role === "p2" ? "KAMU" : "GUEST";
+      el("hud-level").textContent = `1–${state.levelMax}`;
+      el("hud-mode").textContent = state.mode === "speed" ? "Adu Cepat" : "Bergantian";
+      updateHPBars();
+      resetFighters();
+
+      // Countdown 3 - 2 - 1 - HAJIME!
+      const ov = el("overlay-countdown");
+      const num = el("countdown-num");
+      el("countdown-vs").textContent = `${state.p1Name}  vs  ${state.p2Name}`;
+      ov.classList.remove("hidden");
+      let c = 3;
+      num.textContent = String(c);
+      sfx.beep(false);
+      const cd = setInterval(() => {
+        c -= 1;
+        if (c > 0) {
+          num.textContent = String(c);
+          sfx.beep(false);
+        } else {
+          num.textContent = "HAJIME!";
+          sfx.beep(true);
+          clearInterval(cd);
+          setTimeout(() => {
+            ov.classList.add("hidden");
+            renderOnlineRound();
+          }, 550);
+        }
+      }, 850);
+    }
+
+    function renderOnlineRound() {
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      const q = state.questions[state.qIndex];
+      if (!q) return;
+
+      el("hud-round").textContent = `SOAL ${state.qIndex + 1} / ${TOTAL_ROUNDS}`;
+      resetFighters();
+
+      const plaque = el("question-plaque");
+      plaque.classList.remove("q-pop"); void plaque.offsetWidth; plaque.classList.add("q-pop");
+      el("q-no-badge").textContent = `#${q.no}`;
+      el("q-jp-word").textContent = q.jp;
+      el("q-feedback").textContent = "";
+
+      el("controls-dual").classList.add("hidden");
+      el("controls-single").classList.remove("hidden");
+
+      const canAnswer = state.mode === "speed" || state.turnSide === state.role;
+      if (state.mode === "speed") {
+        el("stage-status").textContent = "⚡ ADU CEPAT: Jawab lebih dulu!";
+        el("single-hint").textContent = "Pilih arti yang benar (Keyboard: 1 / 2 / 3 atau A / S / D)";
+      } else {
+        el("stage-status").textContent = canAnswer ? "🔄 GILIRAN KAMU!" : "⏳ GILIRAN LAWAN — Menunggu...";
+        el("single-hint").textContent = canAnswer ? "Pilih arti yang benar sekarang!" : "Tunggu lawan menjawab...";
+      }
+
+      const wrap = el("single-choices");
+      wrap.innerHTML = "";
+      q.options.forEach((opt, i) => {
+        const b = document.createElement("button");
+        b.disabled = !canAnswer;
+        b.dataset.idx = String(i);
+        b.className = `choice-btn w-full rounded-xl py-4 px-4 bg-slate-900/95 hover:bg-slate-800 border-2 border-slate-600/80 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow ${!canAnswer ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`;
+        b.innerHTML = `<span class="w-7 h-7 shrink-0 rounded-lg bg-[#f4c95d]/20 border border-[#f4c95d]/50 text-[#f4c95d] flex items-center justify-center text-xs font-bold">${i + 1}</span><span></span>`;
+        b.querySelectorAll("span")[1].textContent = opt;
+        b.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (b.disabled) return;
+          document.querySelectorAll("#single-choices .choice-btn").forEach((btn) => (btn.disabled = true));
+          if (state.role === "p1") {
+            hostResolveAnswer("p1", state.qIndex, i);
+          } else {
+            sendData({ type: "answer", qIndex: state.qIndex, choiceIndex: i });
+          }
+        });
+        wrap.appendChild(b);
+      });
+
+      state.timerLeft = ROUND_TIMER_SEC;
+      el("hud-timer").textContent = String(ROUND_TIMER_SEC);
+      el("timer-progress").style.width = "100%";
+      state.timerInterval = setInterval(() => {
+        state.timerLeft = Math.max(0, state.timerLeft - 1);
+        el("hud-timer").textContent = String(state.timerLeft);
+        el("timer-progress").style.width = `${(state.timerLeft / ROUND_TIMER_SEC) * 100}%`;
+        if (state.timerLeft <= 0) {
+          clearInterval(state.timerInterval);
+          if (state.role === "p1") {
+            hostResolveTimeout(state.qIndex);
+          }
+        }
+      }, 1000);
+    }
+
+    function hostResolveAnswer(side, qIdx, choiceIdx) {
+      if (state.role !== "p1" || !state.inMatch) return;
+      if (state.questionResolved[qIdx]) return;
+      if (state.mode === "turn" && side !== state.turnSide) return;
+
+      state.questionResolved[qIdx] = true;
+      if (state.timerInterval) clearInterval(state.timerInterval);
+
+      const q = state.questions[qIdx];
+      const opp = side === "p1" ? "p2" : "p1";
+      const isCorrect = choiceIdx === q.correctIndex;
+      let attacker = null, victim = null, reason = "";
+      let wrongItem = null;
+
+      if (isCorrect) {
+        attacker = side;
+        victim = opp;
+        reason = "correct";
+        if (side === "p1") {
+          state.p1Stats.correct++; state.p1Stats.combo++;
+          state.p1Stats.maxCombo = Math.max(state.p1Stats.maxCombo, state.p1Stats.combo);
+          state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG);
+        } else {
+          state.p2Stats.correct++; state.p2Stats.combo++;
+          state.p2Stats.maxCombo = Math.max(state.p2Stats.maxCombo, state.p2Stats.combo);
+          state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG);
+        }
+      } else {
+        attacker = opp;
+        victim = side;
+        reason = "wrong";
+        if (side === "p1") {
+          state.p1Stats.wrong++; state.p1Stats.combo = 0;
+          state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG);
+        } else {
+          state.p2Stats.wrong++; state.p2Stats.combo = 0;
+          state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG);
+        }
+        wrongItem = { no: q.no, jp: q.jp, meaning: q.correctMeaning, note: `${side === "p1" ? state.p1Name : state.p2Name} salah` };
+        state.wrongItems.push(wrongItem);
+      }
+
+      const payload = {
+        type: "question_result",
+        qIndex: qIdx,
+        attacker,
+        victim,
+        chosenIndex: choiceIdx,
+        correctIndex: q.correctIndex,
+        reason,
+        p1Hp: state.p1Hp,
+        p2Hp: state.p2Hp,
+        p1Stats: state.p1Stats,
+        p2Stats: state.p2Stats,
+        wrongItem
+      };
+      sendData(payload);
+      applyQuestionResult(payload);
+
+      state.nextTimeout = setTimeout(() => {
+        if (!state.inMatch) return;
+        const ko = state.p1Hp <= 0 || state.p2Hp <= 0;
+        if (ko || qIdx + 1 >= TOTAL_ROUNDS) {
+          const endMsg = {
+            type: "match_end",
+            p1Hp: state.p1Hp,
+            p2Hp: state.p2Hp,
+            p1Stats: state.p1Stats,
+            p2Stats: state.p2Stats,
+            wrongItems: state.wrongItems
+          };
+          sendData(endMsg);
+          showResultModal(false);
+        } else {
+          state.qIndex = qIdx + 1;
+          state.turnSide = state.qIndex % 2 === 0 ? "p1" : "p2";
+          sendData({ type: "next_question", qIndex: state.qIndex, turnSide: state.turnSide });
+          renderOnlineRound();
+        }
+      }, 1800);
+    }
+
+    function hostResolveTimeout(qIdx) {
+      if (state.role !== "p1" || !state.inMatch) return;
+      if (state.questionResolved[qIdx]) return;
+      state.questionResolved[qIdx] = true;
+
+      const q = state.questions[qIdx];
+      let attacker = null, victim = null, wrongItem = null;
+
+      if (state.mode === "turn") {
+        // Bergantian: waktu habis = lawan menyerang -10 HP
+        victim = state.turnSide;
+        attacker = victim === "p1" ? "p2" : "p1";
+        if (victim === "p1") {
+          state.p1Stats.wrong++; state.p1Stats.combo = 0;
+          state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG);
+        } else {
+          state.p2Stats.wrong++; state.p2Stats.combo = 0;
+          state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG);
+        }
+        wrongItem = { no: q.no, jp: q.jp, meaning: q.correctMeaning, note: "Waktu habis" };
+        state.wrongItems.push(wrongItem);
+      } else {
+        // Adu Cepat: waktu habis tanpa ada yang menjawab = seri soal ini
+        wrongItem = { no: q.no, jp: q.jp, meaning: q.correctMeaning, note: "Tidak ada yang menjawab" };
+        state.wrongItems.push(wrongItem);
+      }
+
+      const payload = {
+        type: "question_result",
+        qIndex: qIdx,
+        attacker,
+        victim,
+        chosenIndex: null,
+        correctIndex: q.correctIndex,
+        reason: "timeout",
+        p1Hp: state.p1Hp,
+        p2Hp: state.p2Hp,
+        p1Stats: state.p1Stats,
+        p2Stats: state.p2Stats,
+        wrongItem
+      };
+      sendData(payload);
+      applyQuestionResult(payload);
+
+      state.nextTimeout = setTimeout(() => {
+        if (!state.inMatch) return;
+        const ko = state.p1Hp <= 0 || state.p2Hp <= 0;
+        if (ko || qIdx + 1 >= TOTAL_ROUNDS) {
+          const endMsg = {
+            type: "match_end",
+            p1Hp: state.p1Hp,
+            p2Hp: state.p2Hp,
+            p1Stats: state.p1Stats,
+            p2Stats: state.p2Stats,
+            wrongItems: state.wrongItems
+          };
+          sendData(endMsg);
+          showResultModal(false);
+        } else {
+          state.qIndex = qIdx + 1;
+          state.turnSide = state.qIndex % 2 === 0 ? "p1" : "p2";
+          sendData({ type: "next_question", qIndex: state.qIndex, turnSide: state.turnSide });
+          renderOnlineRound();
+        }
+      }, 1800);
+    }
+
+    function applyQuestionResult(msg) {
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.p1Hp = msg.p1Hp;
+      state.p2Hp = msg.p2Hp;
+      state.p1Stats = msg.p1Stats;
+      state.p2Stats = msg.p2Stats;
+      if (msg.wrongItem && state.role !== "p1") state.wrongItems.push(msg.wrongItem);
+
+      updateHPBars();
+      const q = state.questions[msg.qIndex];
+
+      document.querySelectorAll("#single-choices .choice-btn").forEach((b) => {
+        b.disabled = true;
+        const idx = Number(b.dataset.idx);
+        if (idx === msg.correctIndex) {
+          b.classList.add("!bg-emerald-600/45", "!border-emerald-400", "!text-emerald-100");
+        } else if (idx === msg.chosenIndex && msg.reason === "wrong") {
+          b.classList.add("!bg-rose-700/50", "!border-rose-400", "!text-rose-100");
+        } else {
+          b.classList.add("opacity-45");
+        }
+      });
+
+      if (msg.attacker && msg.victim) {
+        const iWon = msg.attacker === state.role;
+        if (iWon) sfx.correct(); else sfx.wrong();
+        playAttackFX(msg.attacker, msg.victim);
+        const attName = msg.attacker === "p1" ? state.p1Name : state.p2Name;
+        el("stage-status").textContent = `⚔️ ${attName} MENYERANG! (-10 HP)`;
+        el("q-feedback").textContent = q ? `Arti benar: ${q.correctMeaning}` : "";
+      } else {
+        sfx.gong();
+        el("stage-status").textContent = "⏰ WAKTU HABIS! (Seri soal ini)";
+        el("q-feedback").textContent = q ? `Arti benar: ${q.correctMeaning}` : "";
+      }
+    }
+
+    // =========================================================================
+    // 9. HASIL AKHIR & REMATCH
+    // =========================================================================
+    function showResultModal(isLocalMode) {
+      state.inMatch = false;
+      if (state.timerInterval) clearInterval(state.timerInterval);
+
+      el("res-p1-name").textContent = state.p1Name;
+      el("res-p2-name").textContent = state.p2Name;
+      el("res-p1-hp").textContent = `${state.p1Hp} HP`;
+      el("res-p2-hp").textContent = `${state.p2Hp} HP`;
+      el("res-p1-detail").textContent = `Benar ${state.p1Stats.correct} • Salah ${state.p1Stats.wrong}`;
+      el("res-p2-detail").textContent = `Benar ${state.p2Stats.correct} • Salah ${state.p2Stats.wrong}`;
+      el("res-p1-combo").textContent = `Combo maks: ${state.p1Stats.maxCombo}`;
+      el("res-p2-combo").textContent = `Combo maks: ${state.p2Stats.maxCombo}`;
+
+      const isKO = state.p1Hp <= 0 || state.p2Hp <= 0;
+      if (state.p1Hp === state.p2Hp) {
+        el("res-badge").textContent = isKO ? "DOUBLE K.O." : "DUEL SELESAI";
+        el("res-title").textContent = "🤝 SERI!";
+        el("res-subtitle").textContent = "Kedua samurai sama kuat!";
+        sfx.gong();
+      } else {
+        const winnerSide = state.p1Hp > state.p2Hp ? "p1" : "p2";
+        const winnerName = winnerSide === "p1" ? state.p1Name : state.p2Name;
+        el("res-badge").textContent = isKO ? "💥 K.O.!" : "DUEL SELESAI";
+        el("res-title").textContent = `🏆 ${winnerName} MENANG!`;
+        el("res-subtitle").textContent = isKO ? "Tebasan telak! Lawan tumbang!" : "Sisa HP lebih tinggi di akhir 10 soal.";
+        if (!isLocalMode && winnerSide !== state.role) sfx.defeat(); else sfx.victory();
+      }
+
+      const wl = el("res-wrong-list");
+      wl.innerHTML = "";
+      if (state.wrongItems.length > 0) {
+        el("res-wrong-box").classList.remove("hidden");
+        state.wrongItems.forEach((w) => {
+          const r = document.createElement("div");
+          r.className = "flex items-center justify-between gap-2 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs";
+          r.innerHTML = `<div class="flex items-center gap-2 min-w-0"><span class="text-[#f4c95d] font-bold">#${w.no}</span><span class="font-jp font-bold text-white">${w.jp}</span><span class="text-slate-400">→</span><span class="text-emerald-300 font-bold truncate">${w.meaning}</span></div><span class="text-[10px] text-rose-300 shrink-0">${w.note || ""}</span>`;
+          wl.appendChild(r);
+        });
+      } else {
+        el("res-wrong-box").classList.add("hidden");
+      }
+
+      state.myRematch = false;
+      state.oppRematch = false;
+      updateRematchUI();
+      el("modal-result").classList.remove("hidden");
+    }
+
+    function updateRematchUI() {
+      const msg = el("res-rematch-msg");
+      if (state.isLocal) {
+        msg.classList.add("hidden");
+        return;
+      }
+      msg.classList.remove("hidden");
+      if (state.oppRematch && !state.myRematch) msg.textContent = "🔥 Lawan ingin tanding ulang! Klik Main Lagi!";
+      else if (state.myRematch && !state.oppRematch) msg.textContent = "⏳ Menunggu lawan menekan Main Lagi...";
+      else msg.textContent = "";
+    }
+
+    // =========================================================================
+    // 10. BONUS: PvP LOKAL (1 LAYAR)
+    // =========================================================================
+    function startLocalDuel() {
+      sfx.init();
+      state.isLocal = true;
+      state.inMatch = true;
+      state.mode = state.localMode;
+      state.levelMax = state.localLevel;
+      state.p1Name = (el("local-p1-name").value.trim() || "Samurai 1").slice(0, 16);
+      state.p2Name = (el("local-p2-name").value.trim() || "Samurai 2").slice(0, 16);
+      state.questions = generateQuestions(state.levelMax);
+      state.qIndex = 0;
+      state.turnSide = "p1";
+      state.p1Hp = MAX_HP;
+      state.p2Hp = MAX_HP;
+      state.p1Stats = { correct: 0, wrong: 0, combo: 0, maxCombo: 0 };
+      state.p2Stats = { correct: 0, wrong: 0, combo: 0, maxCombo: 0 };
+      state.wrongItems = [];
+      state.localLocked = false;
+
+      el("modal-result").classList.add("hidden");
+      showScreen("arena");
+      el("hud-p1-name").textContent = state.p1Name;
+      el("hud-p2-name").textContent = state.p2Name;
+      el("hud-p1-tag").textContent = "P1";
+      el("hud-p2-tag").textContent = "P2";
+      el("hud-level").textContent = `1–${state.levelMax}`;
+      el("hud-mode").textContent = state.mode === "speed" ? "Adu Cepat" : "Bergantian";
+      updateHPBars();
+      renderLocalRound();
+    }
+
+    function renderLocalRound() {
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.localLocked = false;
+      const q = state.questions[state.qIndex];
+      el("hud-round").textContent = `SOAL ${state.qIndex + 1} / ${TOTAL_ROUNDS}`;
+      resetFighters();
+
+      el("q-no-badge").textContent = `#${q.no}`;
+      el("q-jp-word").textContent = q.jp;
+      el("q-feedback").textContent = "";
+
+      if (state.mode === "speed") {
+        el("controls-single").classList.add("hidden");
+        el("controls-dual").classList.remove("hidden");
+        el("stage-status").textContent = "⚡ ADU CEPAT LOKAL (A/S/D vs J/K/L atau ←/↓/→)";
+        el("dual-p1-label").textContent = `🔴 ${state.p1Name}`;
+        el("dual-p2-label").textContent = `🟢 ${state.p2Name}`;
+        const k1 = ["A", "S", "D"], k2 = ["J", "K", "L"];
+        const w1 = el("dual-p1-choices"), w2 = el("dual-p2-choices");
+        w1.innerHTML = ""; w2.innerHTML = "";
+        q.options.forEach((opt, i) => {
+          const b1 = document.createElement("button");
+          b1.className = "choice-btn w-full rounded-xl py-3 px-3 bg-slate-900 border-2 border-[#e63946]/45 text-white font-bold text-sm flex items-center gap-2 cursor-pointer";
+          b1.innerHTML = `<span class="w-6 h-6 rounded bg-[#e63946]/25 text-rose-200 text-xs font-bold flex items-center justify-center">${k1[i]}</span><span></span>`;
+          b1.querySelectorAll("span")[1].textContent = opt;
+          b1.addEventListener("pointerdown", (e) => { e.preventDefault(); handleLocalAnswer("p1", i); });
+          w1.appendChild(b1);
+
+          const b2 = document.createElement("button");
+          b2.className = "choice-btn w-full rounded-xl py-3 px-3 bg-slate-900 border-2 border-[#2ec4b6]/45 text-white font-bold text-sm flex items-center gap-2 cursor-pointer";
+          b2.innerHTML = `<span class="w-6 h-6 rounded bg-[#2ec4b6]/25 text-teal-200 text-xs font-bold flex items-center justify-center">${k2[i]}</span><span></span>`;
+          b2.querySelectorAll("span")[1].textContent = opt;
+          b2.addEventListener("pointerdown", (e) => { e.preventDefault(); handleLocalAnswer("p2", i); });
+          w2.appendChild(b2);
+        });
+      } else {
+        el("controls-dual").classList.add("hidden");
+        el("controls-single").classList.remove("hidden");
+        const activeName = state.turnSide === "p1" ? state.p1Name : state.p2Name;
+        el("stage-status").textContent = `🔄 Giliran ${activeName}`;
+        const wrap = el("single-choices");
+        wrap.innerHTML = "";
+        q.options.forEach((opt, i) => {
+          const b = document.createElement("button");
+          b.className = "choice-btn w-full rounded-xl py-4 px-4 bg-slate-900 border-2 border-[#f4c95d]/45 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer";
+          b.innerHTML = `<span class="w-7 h-7 rounded bg-[#f4c95d]/20 text-[#f4c95d] text-xs font-bold flex items-center justify-center">${i + 1}</span><span></span>`;
+          b.querySelectorAll("span")[1].textContent = opt;
+          b.addEventListener("pointerdown", (e) => { e.preventDefault(); handleLocalAnswer(state.turnSide, i); });
+          wrap.appendChild(b);
+        });
+      }
+
+      state.timerLeft = ROUND_TIMER_SEC;
+      el("hud-timer").textContent = String(ROUND_TIMER_SEC);
+      el("timer-progress").style.width = "100%";
+      state.timerInterval = setInterval(() => {
+        if (state.localLocked) return;
+        state.timerLeft = Math.max(0, state.timerLeft - 1);
+        el("hud-timer").textContent = String(state.timerLeft);
+        el("timer-progress").style.width = `${(state.timerLeft / ROUND_TIMER_SEC) * 100}%`;
+        if (state.timerLeft <= 0) {
+          clearInterval(state.timerInterval);
+          handleLocalAnswer(state.turnSide, -1);
+        }
+      }, 1000);
+    }
+
+    function handleLocalAnswer(side, choiceIdx) {
+      if (state.localLocked || !state.inMatch) return;
+      state.localLocked = true;
+      if (state.timerInterval) clearInterval(state.timerInterval);
+
+      const q = state.questions[state.qIndex];
+      const opp = side === "p1" ? "p2" : "p1";
+
+      if (choiceIdx === -1) {
+        sfx.gong();
+        if (state.mode === "turn") {
+          if (side === "p1") { state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG); state.p1Stats.wrong++; state.p1Stats.combo = 0; }
+          else { state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG); state.p2Stats.wrong++; state.p2Stats.combo = 0; }
+          playAttackFX(opp, side);
+        }
+        state.wrongItems.push({ no: q.no, jp: q.jp, meaning: q.correctMeaning, note: "Waktu habis" });
+        el("q-feedback").textContent = `⏰ Waktu habis! Arti: ${q.correctMeaning}`;
+      } else if (choiceIdx === q.correctIndex) {
+        sfx.correct();
+        if (side === "p1") {
+          state.p1Stats.correct++; state.p1Stats.combo++; state.p1Stats.maxCombo = Math.max(state.p1Stats.maxCombo, state.p1Stats.combo);
+          state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG);
+        } else {
+          state.p2Stats.correct++; state.p2Stats.combo++; state.p2Stats.maxCombo = Math.max(state.p2Stats.maxCombo, state.p2Stats.combo);
+          state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG);
+        }
+        playAttackFX(side, opp);
+        el("q-feedback").textContent = `✅ Benar! Arti: ${q.correctMeaning}`;
+      } else {
+        sfx.wrong();
+        if (side === "p1") { state.p1Hp = Math.max(0, state.p1Hp - ATTACK_DMG); state.p1Stats.wrong++; state.p1Stats.combo = 0; }
+        else { state.p2Hp = Math.max(0, state.p2Hp - ATTACK_DMG); state.p2Stats.wrong++; state.p2Stats.combo = 0; }
+        playAttackFX(opp, side);
+        state.wrongItems.push({ no: q.no, jp: q.jp, meaning: q.correctMeaning, note: `${side === "p1" ? state.p1Name : state.p2Name} salah` });
+        el("q-feedback").textContent = `❌ Salah! Arti benar: ${q.correctMeaning}`;
+      }
+
+      updateHPBars();
+      setTimeout(() => {
+        if (!state.inMatch) return;
+        const ko = state.p1Hp <= 0 || state.p2Hp <= 0;
+        if (ko || state.qIndex + 1 >= TOTAL_ROUNDS) {
+          showResultModal(true);
+        } else {
+          state.qIndex += 1;
+          state.turnSide = state.qIndex % 2 === 0 ? "p1" : "p2";
+          renderLocalRound();
+        }
+      }, 1500);
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & BOOTSTRAP
+    // =========================================================================
+    el("tab-online").addEventListener("click", () => {
+      el("panel-online").classList.remove("hidden");
+      el("panel-local").classList.add("hidden");
+      el("tab-online").className = "rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer bg-gradient-to-r from-[#e63946] to-[#f4c95d] text-slate-950 shadow";
+      el("tab-local").className = "rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer text-slate-300 hover:bg-slate-800/80";
+    });
+    el("tab-local").addEventListener("click", () => {
+      el("panel-local").classList.remove("hidden");
+      el("panel-online").classList.add("hidden");
+      el("tab-local").className = "rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer bg-gradient-to-r from-[#2ec4b6] to-cyan-400 text-slate-950 shadow";
+      el("tab-online").className = "rounded-xl py-2.5 sm:py-3 px-3 font-bold text-xs sm:text-sm transition cursor-pointer text-slate-300 hover:bg-slate-800/80";
+    });
+
+    document.querySelectorAll(".host-mode-btn").forEach((b) => b.addEventListener("click", () => {
+      state.hostMode = b.dataset.hostMode; refreshAllSelectors();
+    }));
+    document.querySelectorAll(".local-mode-btn").forEach((b) => b.addEventListener("click", () => {
+      state.localMode = b.dataset.localMode; refreshAllSelectors();
+    }));
+    document.querySelectorAll(".lobby-mode-btn").forEach((b) => b.addEventListener("click", () => {
+      if (state.role !== "p1") return;
+      state.mode = b.dataset.lobbyMode;
+      state.hostMode = state.mode;
+      refreshRoomLobbyUI();
+      sendData({ type: "lobby_update", mode: state.mode, levelMax: state.levelMax });
+    }));
+
+    el("guest-code").addEventListener("input", (e) => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+    });
+
+    el("btn-mute").addEventListener("click", () => {
+      sfx.muted = !sfx.muted;
+      el("mute-icon").textContent = sfx.muted ? "🔇" : "🔊";
+    });
+
+    el("btn-create-room").addEventListener("click", () => createRoom(0));
+    el("btn-join-room").addEventListener("click", joinRoom);
+    el("btn-host-start").addEventListener("click", hostStartMatch);
+    el("btn-start-local").addEventListener("click", startLocalDuel);
+
+    el("btn-copy-code").addEventListener("click", () => {
+      copyText(state.roomCode);
+      showToast("Kode room disalin!", "success");
+    });
+    el("btn-copy-link").addEventListener("click", () => {
+      if (location.protocol === "file:") {
+        copyText(state.roomCode);
+        showToast("Mode file lokal: kode room disalin!", "info");
+      } else {
+        copyText(`${location.origin}${location.pathname}?room=${state.roomCode}`);
+        showToast("Link undangan disalin!", "success");
+      }
+    });
+
+    el("btn-exit-lobby").addEventListener("click", () => { destroyPeer(); showScreen("home"); });
+    el("btn-leave-arena").addEventListener("click", () => {
+      destroyPeer();
+      showScreen("home");
+    });
+
+    el("btn-rematch").addEventListener("click", () => {
+      if (state.isLocal) {
+        startLocalDuel();
+      } else {
+        state.myRematch = true;
+        sendData({ type: "rematch_ready" });
+        updateRematchUI();
+        if (state.role === "p1" && state.myRematch && state.oppRematch) {
+          hostStartMatch();
+        }
+      }
+    });
+    el("btn-res-exit").addEventListener("click", () => {
+      el("modal-result").classList.add("hidden");
+      destroyPeer();
+      showScreen("home");
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (el("screen-arena").classList.contains("hidden") || !state.inMatch) return;
+      const k = e.key.toLowerCase();
+      if (state.isLocal) {
+        if (state.mode === "speed") {
+          if (k === "a") handleLocalAnswer("p1", 0);
+          else if (k === "s") handleLocalAnswer("p1", 1);
+          else if (k === "d") handleLocalAnswer("p1", 2);
+          else if (k === "j" || e.key === "ArrowLeft") handleLocalAnswer("p2", 0);
+          else if (k === "k" || e.key === "ArrowDown") handleLocalAnswer("p2", 1);
+          else if (k === "l" || e.key === "ArrowRight") handleLocalAnswer("p2", 2);
+        } else {
+          if (k === "1" || k === "a") handleLocalAnswer(state.turnSide, 0);
+          else if (k === "2" || k === "s") handleLocalAnswer(state.turnSide, 1);
+          else if (k === "3" || k === "d") handleLocalAnswer(state.turnSide, 2);
+        }
+      } else {
+        const idx = (k === "1" || k === "a") ? 0 : (k === "2" || k === "s") ? 1 : (k === "3" || k === "d") ? 2 : -1;
+        if (idx !== -1) {
+          const btns = document.querySelectorAll("#single-choices .choice-btn");
+          if (btns[idx] && !btns[idx].disabled) {
+            btns.forEach((b) => (b.disabled = true));
+            if (state.role === "p1") hostResolveAnswer("p1", state.qIndex, idx);
+            else sendData({ type: "answer", qIndex: state.qIndex, choiceIndex: idx });
+          }
+        }
+      }
+    });
+
+    // Check CDN & URL invite param (?room=XXXXXX)
+    if (typeof Peer === "undefined") {
+      el("peerjs-missing-banner").classList.remove("hidden");
+    }
+    const urlParams = new URLSearchParams(location.search);
+    const inviteRoom = urlParams.get("room");
+    if (inviteRoom) {
+      el("guest-code").value = inviteRoom.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      setTimeout(() => el("guest-name").focus(), 120);
+    }
+
+    createSakura();
+    refreshAllSelectors();
+  </script>
+</body>
+</html>
